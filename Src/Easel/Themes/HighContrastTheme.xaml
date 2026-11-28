@@ -25,6 +25,8 @@
     <SolidColorBrush x:Key="DisabledText" Color="#FF8A8A8A" />
 
     <SolidColorBrush x:Key="SurfaceAlt" Color="#FF161616" />
+    <SolidColorBrush x:Key="VideoScrim" Color="#B3000000" />
+    <SolidColorBrush x:Key="VideoTrack" Color="#66FFFFFF" />
 
     <SolidColorBrush x:Key="ScrollBarThumb" Color="#66CFCFCF" />
     <SolidColorBrush x:Key="ScrollBarThumbHover" Color="#CCFFFFFF" />

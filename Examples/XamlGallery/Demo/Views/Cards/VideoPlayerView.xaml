@@ -2,7 +2,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:Gallery.Views"
-    xmlns:controls="clr-namespace:Gallery.Controls"
     x:Class="Gallery.Views.Cards.VideoPlayerView"
     Width="540"
     Background="{StaticResource Surface}"
@@ -24,7 +23,7 @@
       </Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0" Spacing="3">
         <TextBlock Text="Video player" Style="{StaticResource Heading}" />
-        <TextBlock Text="Media Foundation Source Reader frames painted by the Easel visual: embedded H.264 with real transport and seek."
+        <TextBlock Text="A built-in VideoView: Media Foundation decodes the clip; its system-style transport overlays the video."
                    Foreground="{StaticResource Muted}"
                    FontSize="10"
                    Wrap="True" />
@@ -42,20 +41,12 @@
             CornerRadius="12"
             Padding="10"
             HorizontalAlignment="Center">
-      <controls:VideoView x:Name="videoView" Width="480" Height="270" />
+      <VideoView x:Name="videoView" Width="480" Height="270" />
     </Border>
-
-    <Grid>
-      <TextBlock x:Name="positionText" Text="0:00" Foreground="{StaticResource Muted}" FontSize="9" HorizontalAlignment="Left" />
-      <TextBlock x:Name="durationText" Text="0:00" Foreground="{StaticResource Muted}" FontSize="9" HorizontalAlignment="Right" />
-    </Grid>
-
-    <Slider x:Name="seekSlider" Minimum="0" Maximum="100" ValueChanged="OnSeekChanged" />
-
-    <StackPanel Orientation="Horizontal" Spacing="10">
-      <Button x:Name="playButton" Text="Play" Height="32" Width="88" Click="OnPlayClicked" />
-      <TextBlock Text="Embedded · 640×360 · 30 fps · AAC" Foreground="{StaticResource Muted}" FontSize="9" VerticalAlignment="Center" />
-    </StackPanel>
+    <TextBlock Text="Embedded · 640×360 · 30 fps · AAC"
+               Foreground="{StaticResource Muted}"
+               FontSize="9"
+               HorizontalAlignment="Center" />
   </StackPanel>
 
 </local:ThemedDockPanel>

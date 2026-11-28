@@ -5,10 +5,32 @@ using System.Runtime.InteropServices;
 using Easel.Visuals;
 using Timer = System.Windows.Forms.Timer;
 
-namespace Gallery.Controls;
+namespace Easel.Visuals.Controls;
 
 /// <summary>An Easel visual that decodes H.264 into RGB32 frames with Media Foundation's Source Reader and paints them with GDI+.</summary>
-public sealed class VideoView : VisualElement
+/// <remarks>
+/// <para>
+/// The control paints only the video. Transport, seek, elapsed/total time and volume are a control template; the
+/// default theme template declares <c>PART_Transport</c> (the floating transport bar), <c>PART_PlayPause</c>
+/// (<see cref="MediaButton"/>), <c>PART_Rewind</c>/<c>PART_Forward</c> (<see cref="MediaButton"/>, optional),
+/// <c>PART_Seek</c> (<see cref="MediaSeekBar"/>, 0–100), <c>PART_Position</c> and <c>PART_Duration</c>
+/// (<see cref="TextBlock"/>), <c>PART_Volume</c> (<see cref="MediaSeekBar"/>, optional),
+/// <c>PART_BigPlay</c> (<see cref="MediaBigPlayButton"/>, optional) and <c>PART_Status</c> (<see cref="TextBlock"/>,
+/// optional). A custom template may omit any part; the video and the control methods still work.
+/// </para>
+/// <para>
+/// The transport bar fades in on pointer activity and fades out after a short idle period while playing; it stays
+/// visible while paused so the volume and skip controls remain reachable. Dragging the seek slider pauses playback
+/// and previews the target frame, and releasing leaves playback paused at that position. The bar's surface, track
+/// and accent come from the active theme; its text is white like the system player.
+/// </para>
+/// <para>
+/// Video is decoded by Media Foundation's Source Reader to RGB32 and painted by this control; AAC is decoded to PCM
+/// and played through WinMM <c>waveOut</c>. The control never uses WPF or EVR and needs no extra package. Media
+/// Foundation is Windows-only; audio falls back to silence when no output device is available.
+/// </para>
+/// </remarks>
+public sealed class VideoView : TemplatedControl
 {
     private const int MfVersion = 0x00020070;
     private const int VtI8 = 20;
@@ -25,6 +47,7 @@ public sealed class VideoView : VisualElement
     private const uint WaveMapper = unchecked((uint)-1);
     private const uint WaveHeaderDone = 0x1;
     private const uint WaveHeaderPrepared = 0x2;
+    private static readonly TimeSpan SkipStep = TimeSpan.FromSeconds(10d);
 
     private static Guid MajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     private static Guid SubType = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
@@ -45,15 +68,37 @@ public sealed class VideoView : VisualElement
     private readonly object _frameGate = new();
     private readonly object _audioGate = new();
     private readonly Timer _present = new() { Interval = 33 };
-    private readonly ManualResetEventSlim _resume = new(true);
+    private readonly ManualResetEventSlim _seekSignal = new(false);
+    private readonly ManualResetEventSlim _audioSeekSignal = new(false);
 
     private Bitmap? _frame;
-    private float _volume = 0.75f;
+    private bool _runtimeAcquired;
+    private VisualElement? _chromePart;
+    private Button? _bigPlayPart;
+    private Button? _playPausePart;
+    private Button? _rewindPart;
+    private Button? _forwardPart;
+    private MediaSeekBar? _seekPart;
+    private MediaSeekBar? _volumePart;
+    private TextBlock? _positionPart;
+    private TextBlock? _durationPart;
+    private TextBlock? _statusPart;
+    private bool _updatingSeek;
+    private bool _updatingVolume;
+    private bool _seekDragging;
+    private bool _volumeDragging;
+    private TimeSpan? _pendingSeek;
+    private DateTime _lastPointerActivity = DateTime.UtcNow;
+    private int _uiTick;
     private Thread? _decodeThread;
     private Thread? _audioThread;
     private string? _sourcePath;
     private readonly ManualResetEventSlim _audioReady = new(false);
     private readonly List<AudioBuffer> _audioBuffers = [];
+    private byte[] _audioPending = new byte[0];
+    private int _audioPendingStart;
+    private int _audioPendingCount;
+    private int _audioFadeFrames;
     private IntPtr _waveOut;
     private volatile bool _audioActive;
     private int _audioSampleRate = 48000;
@@ -79,11 +124,48 @@ public sealed class VideoView : VisualElement
     /// <summary>Raised when the media backend reports an error.</summary>
     public event EventHandler<string>? MediaFailed;
 
+    /// <summary>The media file to open.</summary>
+    public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(
+        nameof(Source), typeof(string), typeof(VideoView),
+        new PropertyMetadata(string.Empty)
+        {
+            AffectsRender = false,
+            VisualPropertyChangedCallback = static (target, args) => ((VideoView)target).OnSourceChanged(args.NewValue as string),
+        });
+
+    /// <summary>Whether a new source starts playing immediately.</summary>
+    public static readonly DependencyProperty AutoPlayProperty = DependencyProperty.Register(
+        nameof(AutoPlay), typeof(bool), typeof(VideoView),
+        new PropertyMetadata(true) { AffectsRender = false });
+
+    /// <summary>The audio volume, from 0 to 1.</summary>
+    public static readonly DependencyProperty VolumeProperty = DependencyProperty.Register(
+        nameof(Volume), typeof(double), typeof(VideoView),
+        new PropertyMetadata(0.75d, null, static (_, value) => Clamp((double)value!, 0d, 1d))
+        {
+            AffectsRender = false,
+            VisualPropertyChangedCallback = static (target, args) => ((VideoView)target).OnVolumeChanged((double)args.NewValue!),
+        });
+
     /// <summary>Creates the video surface and starts presenting decoded frames.</summary>
     public VideoView()
     {
         _present.Tick += OnPresentTick;
         _present.Start();
+    }
+
+    /// <summary>The media file to open; assigning opens the file and starts playback.</summary>
+    public string Source
+    {
+        get => (string?)GetValue(SourceProperty) ?? string.Empty;
+        set => SetValue(SourceProperty, value ?? string.Empty);
+    }
+
+    /// <summary>Whether assigning <see cref="Source"/> starts playback immediately.</summary>
+    public bool AutoPlay
+    {
+        get => (bool)GetValue(AutoPlayProperty)!;
+        set => SetValue(AutoPlayProperty, value);
     }
 
     /// <summary>The duration reported by the media source.</summary>
@@ -100,25 +182,19 @@ public sealed class VideoView : VisualElement
         set
         {
             var ticks = Math.Max(0, value.Ticks);
+            Interlocked.Exchange(ref _positionTicks, ticks);
             Interlocked.Exchange(ref _seekTicks, ticks);
             Interlocked.Exchange(ref _audioSeekTicks, ticks);
+            _seekSignal.Set();
+            _audioSeekSignal.Set();
         }
     }
 
     /// <summary>The audio volume, from 0 to 1.</summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public float Volume
+    public double Volume
     {
-        get => _volume;
-        set
-        {
-            _volume = value;
-            if (_waveOut != IntPtr.Zero)
-            {
-                var level = (uint)(Math.Clamp(value, 0f, 1f) * 0xFFFF);
-                _ = waveOutSetVolume(_waveOut, level | (level << 16));
-            }
-        }
+        get => (double)GetValue(VolumeProperty)!;
+        set => SetValue(VolumeProperty, value);
     }
 
     /// <summary>Opens <paramref name="path"/> and starts decoding.</summary>
@@ -152,29 +228,60 @@ public sealed class VideoView : VisualElement
 
         _paused = false;
         _playing = true;
-        _resume.Set();
+        _seekSignal.Set();
+        _audioSeekSignal.Set();
         if (_waveOut != IntPtr.Zero)
         {
-            _ = waveOutRestart(_waveOut);
+            var handle = _waveOut;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    _ = waveOutRestart(handle);
+                }
+                catch
+                {
+                }
+            });
         }
+
+        UpdateTemplateParts();
+        ShowChrome();
     }
+
+    /// <summary>Seeks to <paramref name="position"/>.</summary>
+    /// <param name="position">The target position; negative values clamp to the start.</param>
+    public void Seek(TimeSpan position) => Position = position;
 
     /// <summary>Pauses playback and keeps the current frame.</summary>
     public void Pause()
     {
         _paused = true;
         _playing = false;
-        _resume.Reset();
         if (_waveOut != IntPtr.Zero)
         {
-            _ = waveOutPause(_waveOut);
+            var handle = _waveOut;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    _ = waveOutPause(handle);
+                }
+                catch
+                {
+                }
+            });
         }
+
+        UpdateTemplateParts();
+        ShowChrome();
     }
 
     private void Shutdown()
     {
         _stop = true;
-        _resume.Set();
+        _seekSignal.Set();
+        _audioSeekSignal.Set();
         _audioReady.Set();
         var thread = _decodeThread;
         _decodeThread = null;
@@ -204,30 +311,55 @@ public sealed class VideoView : VisualElement
         Interlocked.Exchange(ref _durationTicks, 0);
         Interlocked.Exchange(ref _positionTicks, 0);
         Interlocked.Exchange(ref _seekTicks, -1);
-    }
+        Interlocked.Exchange(ref _audioSeekTicks, -1);
+        _sourcePath = null;
+        UpdateTemplateParts();
 
-    /// <summary>Starts Media Foundation once for the process.</summary>
-    internal static bool StartupRuntime()
-    {
-        if (Interlocked.Exchange(ref _runtimeStarted, 1) != 0)
+        if (_runtimeAcquired)
         {
-            return true;
+            ReleaseRuntime();
+            _runtimeAcquired = false;
         }
-
-        return MFStartup(MfVersion, 0) >= 0;
     }
 
-    /// <summary>Shuts Media Foundation down after the last player.</summary>
-    internal static void ShutdownRuntime()
+    private static readonly object RuntimeGate = new();
+    private static int _runtimeUsers;
+    private static bool _runtimeStarted;
+
+    private static bool AcquireRuntime()
     {
-        if (Interlocked.Exchange(ref _runtimeStarted, 0) != 0)
+        lock (RuntimeGate)
         {
-            _ = MFShutdown();
+            if (_runtimeUsers++ == 0)
+            {
+                _runtimeStarted = MFStartup(MfVersion, 0) >= 0;
+            }
+
+            return _runtimeStarted;
+        }
+    }
+
+    private static void ReleaseRuntime()
+    {
+        lock (RuntimeGate)
+        {
+            if (_runtimeUsers > 0 && --_runtimeUsers == 0 && _runtimeStarted)
+            {
+                _ = MFShutdown();
+                _runtimeStarted = false;
+            }
         }
     }
 
     /// <inheritdoc />
-    protected override void OnRender(Graphics graphics)
+    protected override void RenderContent(Graphics graphics)
+    {
+        // The template root is a child and paints after this method: the video stays behind the transport UI.
+        base.RenderContent(graphics);
+        DrawVideo(graphics);
+    }
+
+    private void DrawVideo(Graphics graphics)
     {
         var width = Bounds.Width;
         var height = Bounds.Height;
@@ -276,15 +408,480 @@ public sealed class VideoView : VisualElement
         {
             InvalidateVisual();
         }
+
+        if (_volumeDragging
+            && (_volumePart is null
+                || !_volumePart.IsDragging
+                || (System.Windows.Forms.Control.MouseButtons & System.Windows.Forms.MouseButtons.Left) == 0))
+        {
+            _volumeDragging = false;
+            ApplyWaveOutVolume(Volume);
+            ShowChrome();
+        }
+
+        if (++_uiTick % 4 == 0)
+        {
+            UpdateTemplateParts();
+        }
+
+        UpdateChrome();
     }
+
+    /// <inheritdoc />
+    protected override void OnPointerPressed(VisualPointerEventArgs args)
+    {
+        base.OnPointerPressed(args);
+        ShowChrome();
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerMoved(VisualPointerEventArgs args)
+    {
+        base.OnPointerMoved(args);
+        ShowChrome();
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerEntered(VisualPointerEventArgs args)
+    {
+        base.OnPointerEntered(args);
+        ShowChrome();
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerExited(VisualPointerEventArgs args)
+    {
+        base.OnPointerExited(args);
+        _lastPointerActivity = DateTime.UtcNow;
+    }
+
+    private void ShowChrome()
+    {
+        _lastPointerActivity = DateTime.UtcNow;
+        if (_chromePart is not null)
+        {
+            _chromePart.IsHitTestVisible = true;
+        }
+    }
+
+    private void UpdateChrome()
+    {
+        if (_chromePart is null)
+        {
+            return;
+        }
+
+        var idle = (DateTime.UtcNow - _lastPointerActivity).TotalMilliseconds;
+        var show = _seekDragging || _volumeDragging || !IsPlaying || _chromePart.IsPointerOver || idle < 2500d;
+        var target = show ? 1d : 0d;
+        var opacity = _chromePart.Opacity;
+        if (Math.Abs(opacity - target) > 0.01d)
+        {
+            const double step = 0.15d;
+            opacity = target > opacity ? Math.Min(target, opacity + step) : Math.Max(target, opacity - step);
+            _chromePart.Opacity = opacity;
+        }
+
+        var hitTest = show || opacity > 0.15d;
+        if (_chromePart.IsHitTestVisible != hitTest)
+        {
+            _chromePart.IsHitTestVisible = hitTest;
+        }
+
+        if (_bigPlayPart is not null)
+        {
+            var visible = !IsPlaying && hitTest;
+            var bigOpacity = visible ? _chromePart.Opacity : 0d;
+            if (Math.Abs(_bigPlayPart.Opacity - bigOpacity) > 0.001d)
+            {
+                _bigPlayPart.Opacity = bigOpacity;
+            }
+
+            if (_bigPlayPart.IsHitTestVisible != visible)
+            {
+                _bigPlayPart.IsHitTestVisible = visible;
+            }
+
+            if (!string.Equals(_bigPlayPart.Text, "▶", StringComparison.Ordinal))
+            {
+                _bigPlayPart.Text = "▶";
+            }
+        }
+    }
+
+    private void OnSeekStarted(object? sender, EventArgs e)
+    {
+        _seekDragging = true;
+        if (IsPlaying)
+        {
+            Pause();
+        }
+
+        _pendingSeek = Position;
+        ShowChrome();
+    }
+
+    private void OnSeekCompleted(object? sender, EventArgs e)
+    {
+        _seekDragging = false;
+        var target = _pendingSeek;
+        _pendingSeek = null;
+        if (target is { } seek)
+        {
+            Position = seek;
+        }
+
+        UpdateTemplateParts();
+        ShowChrome();
+    }
+
+    private void PreviewSeek(TimeSpan position)
+    {
+        Interlocked.Exchange(ref _seekTicks, Math.Max(0, position.Ticks));
+        _seekSignal.Set();
+    }
+
+    private void OnSourceChanged(string? value)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Stop();
+            return;
+        }
+
+        Open(value);
+        if (!AutoPlay)
+        {
+            Pause();
+        }
+    }
+
+    private void OnVolumeChanged(double value)
+    {
+        // 拖动期间不碰 WinMM：音量在松手时一次应用，避免驱动调用阻塞 UI。
+        if (_waveOut != IntPtr.Zero && !_volumeDragging)
+        {
+            ApplyWaveOutVolume(value);
+        }
+
+        if (_volumePart is not null && !_volumeDragging)
+        {
+            _updatingVolume = true;
+            try
+            {
+                _volumePart.Value = value * 100d;
+            }
+            finally
+            {
+                _updatingVolume = false;
+            }
+        }
+    }
+
+    private void ApplyWaveOutVolume(double value)
+    {
+        var handle = _waveOut;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var level = (uint)(Clamp(value, 0d, 1d) * 0xFFFF);
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                _ = waveOutSetVolume(handle, level | (level << 16));
+            }
+            catch
+            {
+            }
+        });
+    }
+
+    /// <inheritdoc />
+    protected override void OnTemplateChanged()
+    {
+        base.OnTemplateChanged();
+        _chromePart = GetTemplateChild<VisualElement>("PART_Transport");
+        _bigPlayPart = GetTemplateChild<Button>("PART_BigPlay");
+        _playPausePart = GetTemplateChild<Button>("PART_PlayPause");
+        _rewindPart = GetTemplateChild<Button>("PART_Rewind");
+        _forwardPart = GetTemplateChild<Button>("PART_Forward");
+        _seekPart = GetTemplateChild<MediaSeekBar>("PART_Seek");
+        _volumePart = GetTemplateChild<MediaSeekBar>("PART_Volume");
+        _positionPart = GetTemplateChild<TextBlock>("PART_Position");
+        _durationPart = GetTemplateChild<TextBlock>("PART_Duration");
+        _statusPart = GetTemplateChild<TextBlock>("PART_Status");
+        if (_playPausePart is not null)
+        {
+            _playPausePart.Click += OnPlayPauseClicked;
+        }
+
+        if (_bigPlayPart is not null)
+        {
+            _bigPlayPart.Click += OnPlayPauseClicked;
+        }
+
+        if (_rewindPart is not null)
+        {
+            _rewindPart.Click += OnRewindClicked;
+        }
+
+        if (_forwardPart is not null)
+        {
+            _forwardPart.Click += OnForwardClicked;
+        }
+
+        if (_seekPart is not null)
+        {
+            _seekPart.Minimum = 0d;
+            _seekPart.Maximum = 100d;
+            _seekPart.SeekStarted += OnSeekStarted;
+            _seekPart.ValueChanged += OnSeekPartChanged;
+            _seekPart.SeekCompleted += OnSeekCompleted;
+        }
+
+        if (_volumePart is not null)
+        {
+            _volumePart.Minimum = 0d;
+            _volumePart.Maximum = 100d;
+            _volumePart.SeekStarted += OnVolumeStarted;
+            _volumePart.ValueChanged += OnVolumePartChanged;
+            _volumePart.SeekCompleted += OnVolumeCompleted;
+        }
+
+        UpdateTemplateParts();
+        _lastPointerActivity = DateTime.UtcNow;
+        UpdateChrome();
+    }
+
+    /// <inheritdoc />
+    protected override void OnTemplateChanging()
+    {
+        if (_playPausePart is not null)
+        {
+            _playPausePart.Click -= OnPlayPauseClicked;
+        }
+
+        if (_bigPlayPart is not null)
+        {
+            _bigPlayPart.Click -= OnPlayPauseClicked;
+        }
+
+        if (_rewindPart is not null)
+        {
+            _rewindPart.Click -= OnRewindClicked;
+        }
+
+        if (_forwardPart is not null)
+        {
+            _forwardPart.Click -= OnForwardClicked;
+        }
+
+        if (_seekPart is not null)
+        {
+            _seekPart.SeekStarted -= OnSeekStarted;
+            _seekPart.ValueChanged -= OnSeekPartChanged;
+            _seekPart.SeekCompleted -= OnSeekCompleted;
+        }
+
+        if (_volumePart is not null)
+        {
+            _volumePart.SeekStarted -= OnVolumeStarted;
+            _volumePart.ValueChanged -= OnVolumePartChanged;
+            _volumePart.SeekCompleted -= OnVolumeCompleted;
+        }
+
+        _chromePart = null;
+        _bigPlayPart = null;
+        _playPausePart = null;
+        _rewindPart = null;
+        _forwardPart = null;
+        _seekPart = null;
+        _volumePart = null;
+        _positionPart = null;
+        _durationPart = null;
+        _statusPart = null;
+        _seekDragging = false;
+        _volumeDragging = false;
+        _pendingSeek = null;
+        base.OnTemplateChanging();
+    }
+
+    private void UpdateTemplateParts()
+    {
+        if (_playPausePart is not null)
+        {
+            _playPausePart.Text = IsPlaying ? "Ⅱ" : "▶";
+        }
+
+        var total = Duration;
+        var position = Position;
+        if (position > total)
+        {
+            position = total;
+        }
+
+        if (_positionPart is not null)
+        {
+            _positionPart.Text = Format(_seekDragging && _pendingSeek is { } pending ? pending : position);
+        }
+
+        if (_durationPart is not null)
+        {
+            _durationPart.Text = Format(total);
+        }
+
+        // 拖动期间拇指归用户；周期更新不能把目标位置改回去。
+        if (_seekPart is not null && !_seekDragging)
+        {
+            _updatingSeek = true;
+            try
+            {
+                _seekPart.Value = total.TotalSeconds <= 0d
+                    ? 0d
+                    : position.TotalSeconds / total.TotalSeconds * 100d;
+            }
+            finally
+            {
+                _updatingSeek = false;
+            }
+        }
+
+        if (_volumePart is not null && !_volumeDragging)
+        {
+            _updatingVolume = true;
+            try
+            {
+                _volumePart.Value = Volume * 100d;
+            }
+            finally
+            {
+                _updatingVolume = false;
+            }
+        }
+    }
+
+    private void OnPlayPauseClicked(object? sender, EventArgs e)
+    {
+        if (IsPlaying)
+        {
+            Pause();
+        }
+        else
+        {
+            Play();
+        }
+    }
+
+    private void OnRewindClicked(object? sender, EventArgs e) => Skip(-SkipStep);
+
+    private void OnForwardClicked(object? sender, EventArgs e) => Skip(SkipStep);
+
+    private void Skip(TimeSpan delta)
+    {
+        var total = Duration;
+        if (total <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        var target = Position + delta;
+        if (target < TimeSpan.Zero)
+        {
+            target = TimeSpan.Zero;
+        }
+        else if (target > total)
+        {
+            target = total;
+        }
+
+        Position = target;
+        ShowChrome();
+    }
+
+    private void OnSeekPartChanged(object? sender, EventArgs e)
+    {
+        if (_updatingSeek || _seekPart is null)
+        {
+            return;
+        }
+
+        var total = Duration;
+        if (total <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        var target = TimeSpan.FromSeconds(total.TotalSeconds * (_seekPart.Value / 100d));
+        if (_seekDragging)
+        {
+            _pendingSeek = target;
+            PreviewSeek(target);
+            if (_positionPart is not null)
+            {
+                _positionPart.Text = Format(target);
+            }
+
+            ShowChrome();
+            return;
+        }
+
+        Position = target;
+    }
+
+    private void OnVolumeStarted(object? sender, EventArgs e)
+    {
+        _volumeDragging = true;
+        ShowChrome();
+    }
+
+    private void OnVolumeCompleted(object? sender, EventArgs e)
+    {
+        _volumeDragging = false;
+        ApplyWaveOutVolume(Volume);
+        ShowChrome();
+    }
+
+    private void OnVolumePartChanged(object? sender, EventArgs e)
+    {
+        if (_updatingVolume || _volumePart is null)
+        {
+            return;
+        }
+
+        Volume = _volumePart.Value / 100d;
+    }
+
+    private static string Format(TimeSpan value)
+        => $"{(int)value.TotalMinutes}:{value.Seconds:00}";
+
+    private static double Clamp(double value, double min, double max)
+        => value < min ? min : value > max ? max : value;
 
     private void StartDecode(string path)
     {
         Shutdown();
         _sourcePath = path;
+        if (!AcquireRuntime())
+        {
+            ReleaseRuntime();
+            RaiseFailed("Media Foundation unavailable");
+            return;
+        }
+
+        _runtimeAcquired = true;
         _stop = false;
         _paused = false;
         _audioReady.Reset();
+        _seekSignal.Reset();
+        _audioSeekSignal.Reset();
         var audioThread = new Thread(() => AudioLoop(path))
         {
             IsBackground = true,
@@ -310,11 +907,6 @@ public sealed class VideoView : VisualElement
         try
         {
             _ = CoInitializeEx(IntPtr.Zero, 0);
-            if (!StartupRuntime())
-            {
-                RaiseFailed("Media Foundation unavailable");
-                return;
-            }
 
             var url = new Uri(path).AbsoluteUri;
             IMFAttributes? attributes = null;
@@ -409,21 +1001,22 @@ public sealed class VideoView : VisualElement
             }
 
             _ = _audioReady.Wait(500);
-            Raise(() => MediaOpened?.Invoke(this, EventArgs.Empty));
+            Raise(() =>
+            {
+                if (_statusPart is not null)
+                {
+                    _statusPart.Text = string.Empty;
+                }
+
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+            });
             _playing = true;
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var firstTimestamp = -1L;
+            var seekFloor = -1L;
             while (!_stop)
             {
-                if (_paused)
-                {
-                    _ = _resume.Wait(50);
-                    firstTimestamp = -1;
-                    clock.Restart();
-                    continue;
-                }
-
                 var seek = Interlocked.Exchange(ref _seekTicks, -1);
                 if (seek >= 0)
                 {
@@ -434,6 +1027,26 @@ public sealed class VideoView : VisualElement
                     firstTimestamp = -1;
                     clock.Restart();
                     Interlocked.Exchange(ref _positionTicks, seek);
+                    seekFloor = seek;
+                    if (_paused)
+                    {
+                        // 关键帧可能在目标之前很远；暂停预览要解码到目标帧，不能停在关键帧。
+                        if (ShowFrameAt(reader, seek, width, height, stride, out var frameTimestamp))
+                        {
+                            Interlocked.Exchange(ref _positionTicks, frameTimestamp);
+                        }
+
+                        seekFloor = -1;
+                    }
+                }
+
+                if (_paused)
+                {
+                    _seekSignal.Wait(250);
+                    _seekSignal.Reset();
+                    firstTimestamp = -1;
+                    clock.Restart();
+                    continue;
                 }
 
                 hr = reader.ReadSample(FirstVideoStream, 0, out _, out var flags, out var timestamp, out var sample);
@@ -455,40 +1068,23 @@ public sealed class VideoView : VisualElement
                     continue;
                 }
 
+                // 播放中的 seek 也从关键帧开始；先丢弃目标之前的帧，画面不会跳回关键帧。
+                if (seekFloor >= 0 && timestamp < seekFloor)
+                {
+                    _ = Marshal.ReleaseComObject(sample);
+                    continue;
+                }
+
+                if (seekFloor >= 0)
+                {
+                    seekFloor = -1;
+                }
+
                 try
                 {
-                    var convertHr = sample.ConvertToContiguousBuffer(out var buffer);
-                    if (convertHr < 0 || buffer is null)
+                    if (CopySample(sample, width, height, stride))
                     {
-                        var countHr = sample.GetBufferCount(out var bufferCount);
-                        if (countHr >= 0 && bufferCount > 0)
-                        {
-                            _ = sample.GetBufferByIndex(0, out buffer);
-                        }
-                    }
-
-                    if (buffer is not null)
-                    {
-                        try
-                        {
-                            var lockHr = buffer.Lock(out var data, out _, out var length);
-                            if (lockHr >= 0)
-                            {
-                                try
-                                {
-                                    CopyFrame(data, length, width, height, stride);
-                                    Interlocked.Exchange(ref _positionTicks, timestamp);
-                                }
-                                finally
-                                {
-                                    _ = buffer.Unlock();
-                                }
-                            }
-                        }
-                        finally
-                        {
-                            _ = Marshal.ReleaseComObject(buffer);
-                        }
+                        Interlocked.Exchange(ref _positionTicks, timestamp);
                     }
                 }
                 finally
@@ -538,6 +1134,94 @@ public sealed class VideoView : VisualElement
         }
     }
 
+    // 暂停预览：Source Reader 从目标之前的关键帧开始，必须解码到目标帧再显示。
+    private bool ShowFrameAt(IMFSourceReader reader, long target, int width, int height, int stride, out long frameTimestamp)
+    {
+        frameTimestamp = target;
+        IMFSample? candidate = null;
+        var candidateTimestamp = -1L;
+        for (var read = 0; read < 900 && !_stop; read++)
+        {
+            var hr = reader.ReadSample(FirstVideoStream, 0, out _, out var flags, out var timestamp, out var sample);
+            if (hr < 0 || (flags & EndOfStream) != 0 || sample is null)
+            {
+                break;
+            }
+
+            if (candidate is not null)
+            {
+                _ = Marshal.ReleaseComObject(candidate);
+            }
+
+            candidate = sample;
+            candidateTimestamp = timestamp;
+            if (timestamp >= target)
+            {
+                break;
+            }
+        }
+
+        if (candidate is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!CopySample(candidate, width, height, stride))
+            {
+                return false;
+            }
+
+            frameTimestamp = candidateTimestamp;
+            return true;
+        }
+        finally
+        {
+            _ = Marshal.ReleaseComObject(candidate);
+        }
+    }
+
+    private bool CopySample(IMFSample sample, int width, int height, int stride)
+    {
+        var convertHr = sample.ConvertToContiguousBuffer(out var buffer);
+        if (convertHr < 0 || buffer is null)
+        {
+            var countHr = sample.GetBufferCount(out var bufferCount);
+            if (countHr >= 0 && bufferCount > 0)
+            {
+                _ = sample.GetBufferByIndex(0, out buffer);
+            }
+        }
+
+        if (buffer is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (buffer.Lock(out var data, out _, out var length) < 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                CopyFrame(data, length, width, height, stride);
+                return true;
+            }
+            finally
+            {
+                _ = buffer.Unlock();
+            }
+        }
+        finally
+        {
+            _ = Marshal.ReleaseComObject(buffer);
+        }
+    }
+
     // Zero-dependency audio: MF Source Reader decodes AAC to PCM, WinMM waveOut plays it.
     private void AudioLoop(string path)
     {
@@ -546,10 +1230,6 @@ public sealed class VideoView : VisualElement
         try
         {
             _ = CoInitializeEx(IntPtr.Zero, 0);
-            if (!StartupRuntime())
-            {
-                return;
-            }
 
             var url = new Uri(path).AbsoluteUri;
             var readerHr = MFCreateSourceReaderFromURL(url, null, out reader);
@@ -579,6 +1259,7 @@ public sealed class VideoView : VisualElement
             }
 
             var configured = false;
+            var blockAlign = channels * 2;
             foreach (var candidateRate in new[] { rate, 48000, 44100 }.Distinct())
             {
                 if (MFCreateMediaType(out outputType) < 0 || outputType is null)
@@ -591,7 +1272,7 @@ public sealed class VideoView : VisualElement
                 _ = outputType.SetUINT32(ref AudioChannels, (uint)channels);
                 _ = outputType.SetUINT32(ref AudioSampleRate, (uint)candidateRate);
                 _ = outputType.SetUINT32(ref AudioBits, 16);
-                _ = outputType.SetUINT32(ref AudioBlockAlign, (uint)(channels * 2));
+                _ = outputType.SetUINT32(ref AudioBlockAlign, (uint)blockAlign);
                 _ = outputType.SetUINT32(ref AudioAvgBytes, (uint)(candidateRate * channels * 2));
                 if (reader.SetCurrentMediaType(FirstAudioStream, IntPtr.Zero, outputType) >= 0)
                 {
@@ -609,8 +1290,29 @@ public sealed class VideoView : VisualElement
                 return;
             }
 
+            // 以解码器实际接受的格式为准；格式猜错会让 PCM 帧被切断并发出爆音。
+            if (reader.GetCurrentMediaType(FirstAudioStream, out var current) >= 0 && current is not null)
+            {
+                if (current.GetUINT32(ref AudioChannels, out var actualChannels) >= 0 && actualChannels > 0)
+                {
+                    channels = (int)actualChannels;
+                }
+
+                if (current.GetUINT32(ref AudioSampleRate, out var actualRate) >= 0 && actualRate > 0)
+                {
+                    rate = (int)actualRate;
+                }
+
+                if (current.GetUINT32(ref AudioBlockAlign, out var actualAlign) >= 0 && actualAlign > 0)
+                {
+                    blockAlign = (int)actualAlign;
+                }
+
+                _ = Marshal.ReleaseComObject(current);
+            }
+
             _audioSampleRate = rate;
-            _audioBlockAlign = channels * 2;
+            _audioBlockAlign = Math.Max(1, blockAlign);
             var opened = OpenWaveOut(rate, channels);
             if (!opened)
             {
@@ -623,16 +1325,17 @@ public sealed class VideoView : VisualElement
             var ended = false;
             while (!_stop)
             {
-                if (_paused)
-                {
-                    _ = _resume.Wait(20);
-                    continue;
-                }
-
                 var seek = Interlocked.Exchange(ref _audioSeekTicks, -1);
                 if (seek >= 0)
                 {
                     SeekAudio(reader, seek);
+                }
+
+                if (_paused)
+                {
+                    _audioSeekSignal.Wait(250);
+                    _audioSeekSignal.Reset();
+                    continue;
                 }
 
                 var buffer = GetFreeAudioBuffer();
@@ -692,8 +1395,8 @@ public sealed class VideoView : VisualElement
             FormatTag = WaveFormatPcm,
             Channels = (ushort)channels,
             SamplesPerSecond = (uint)rate,
-            AvgBytesPerSecond = (uint)(rate * channels * 2),
-            BlockAlign = (ushort)(channels * 2),
+            AvgBytesPerSecond = (uint)(rate * Math.Max(1, _audioBlockAlign)),
+            BlockAlign = (ushort)Math.Max(1, _audioBlockAlign),
             BitsPerSample = 16,
             ExtraSize = 0,
         };
@@ -704,18 +1407,19 @@ public sealed class VideoView : VisualElement
         }
 
         _waveOut = handle;
-        var bufferSize = Math.Max(format.BlockAlign * 1024, rate * channels * 2 / 5);
+        _audioFadeFrames = Math.Max(1, rate / 200);
+        var bufferSize = Math.Max(format.BlockAlign * 1024, (int)(format.AvgBytesPerSecond / 5));
         for (var index = 0; index < 4; index++)
         {
             _audioBuffers.Add(new AudioBuffer
             {
                 Data = Marshal.AllocHGlobal(bufferSize),
-                HeaderPointer = Marshal.AllocHGlobal(Marshal.SizeOf<WaveHeader>()),
+                HeaderPointer = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WaveHeader))),
                 Size = bufferSize,
             });
         }
 
-        var level = (uint)(Math.Clamp(_volume, 0f, 1f) * 0xFFFF);
+        var level = (uint)(Clamp(Volume, 0d, 1d) * 0xFFFF);
         _ = waveOutSetVolume(_waveOut, level | (level << 16));
         return true;
     }
@@ -731,7 +1435,7 @@ public sealed class VideoView : VisualElement
                 {
                     if (buffer.Prepared)
                     {
-                        _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf<WaveHeader>());
+                        _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf(typeof(WaveHeader)));
                     }
                 }
 
@@ -755,6 +1459,10 @@ public sealed class VideoView : VisualElement
             }
 
             _audioBuffers.Clear();
+            _audioPending = new byte[0];
+            _audioPendingStart = 0;
+            _audioPendingCount = 0;
+            _audioFadeFrames = 0;
         }
     }
 
@@ -769,12 +1477,17 @@ public sealed class VideoView : VisualElement
         {
             if (buffer.Prepared)
             {
-                _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf<WaveHeader>());
+                _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf(typeof(WaveHeader)));
                 buffer.Prepared = false;
             }
 
             buffer.Queued = false;
         }
+
+        _audioPending = new byte[0];
+        _audioPendingStart = 0;
+        _audioPendingCount = 0;
+        _audioFadeFrames = Math.Max(1, _audioSampleRate / 200);
 
         var type = Guid.Empty;
         var position = new PropVariant { VariantType = VtI8, Int64 = ticks };
@@ -793,12 +1506,12 @@ public sealed class VideoView : VisualElement
                 return buffer;
             }
 
-            var header = Marshal.PtrToStructure<WaveHeader>(buffer.HeaderPointer);
+            var header = (WaveHeader)Marshal.PtrToStructure(buffer.HeaderPointer, typeof(WaveHeader))!;
             if ((header.Flags & WaveHeaderDone) != 0)
             {
                 if (buffer.Prepared)
                 {
-                    _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf<WaveHeader>());
+                    _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf(typeof(WaveHeader)));
                     buffer.Prepared = false;
                 }
 
@@ -813,8 +1526,9 @@ public sealed class VideoView : VisualElement
     private int FillAudioBuffer(IMFSourceReader reader, AudioBuffer buffer, out bool ended)
     {
         ended = false;
-        var written = 0;
-        while (written < buffer.Size)
+        var written = ConsumePending(buffer.Data, buffer.Size);
+        var blockAlign = Math.Max(1, _audioBlockAlign);
+        while (written + blockAlign <= buffer.Size)
         {
             var hr = reader.ReadSample(FirstAudioStream, 0, out _, out var flags, out _, out var sample);
             if (hr < 0)
@@ -859,14 +1573,26 @@ public sealed class VideoView : VisualElement
 
                 try
                 {
-                    var copy = Math.Min(length, buffer.Size - written);
+                    // 只搬整帧；跨缓冲的余量留到下一块，切断 PCM 帧会发出爆音。
+                    var room = buffer.Size - written;
+                    var copy = Math.Min(length, room);
+                    copy -= copy % blockAlign;
                     if (copy > 0)
                     {
-                        var destination = IntPtr.Add(buffer.Data, written);
                         var temp = new byte[copy];
                         Marshal.Copy(data, temp, 0, copy);
-                        Marshal.Copy(temp, 0, destination, copy);
+                        Marshal.Copy(temp, 0, IntPtr.Add(buffer.Data, written), copy);
                         written += copy;
+                    }
+
+                    if (length > copy)
+                    {
+                        AppendPending(data, copy, length - copy);
+                    }
+
+                    if (copy == 0)
+                    {
+                        break;
                     }
                 }
                 finally
@@ -883,6 +1609,11 @@ public sealed class VideoView : VisualElement
 
         if (ended && written < buffer.Size)
         {
+            written += ConsumePending(IntPtr.Add(buffer.Data, written), buffer.Size - written);
+        }
+
+        if (ended && written < buffer.Size)
+        {
             // 末尾补静音，让最后一帧也能完整播出。
             for (var offset = written; offset < buffer.Size; offset += 4096)
             {
@@ -892,7 +1623,76 @@ public sealed class VideoView : VisualElement
             }
         }
 
+        ApplyFade(buffer.Data, written);
         return written;
+    }
+
+    private int ConsumePending(IntPtr destination, int capacity)
+    {
+        if (_audioPendingCount <= 0 || capacity <= 0)
+        {
+            return 0;
+        }
+
+        var take = Math.Min(_audioPendingCount, capacity);
+        take -= take % Math.Max(1, _audioBlockAlign);
+        if (take <= 0)
+        {
+            return 0;
+        }
+
+        Marshal.Copy(_audioPending, _audioPendingStart, destination, take);
+        _audioPendingStart += take;
+        _audioPendingCount -= take;
+        if (_audioPendingCount <= 0)
+        {
+            _audioPendingStart = 0;
+            _audioPending = new byte[0];
+        }
+
+        return take;
+    }
+
+    private void AppendPending(IntPtr source, int offset, int count)
+    {
+        if (count <= 0)
+        {
+            return;
+        }
+
+        var combined = new byte[_audioPendingCount + count];
+        if (_audioPendingCount > 0)
+        {
+            Buffer.BlockCopy(_audioPending, _audioPendingStart, combined, 0, _audioPendingCount);
+        }
+
+        Marshal.Copy(IntPtr.Add(source, offset), combined, _audioPendingCount, count);
+        _audioPending = combined;
+        _audioPendingStart = 0;
+        _audioPendingCount = combined.Length;
+    }
+
+    private void ApplyFade(IntPtr data, int length)
+    {
+        if (_audioFadeFrames <= 0 || length < Math.Max(1, _audioBlockAlign))
+        {
+            return;
+        }
+
+        var blockAlign = Math.Max(1, _audioBlockAlign);
+        var frames = Math.Min(_audioFadeFrames, length / blockAlign);
+        for (var frame = 0; frame < frames; frame++)
+        {
+            var gain = (float)frame / frames;
+            var offset = frame * blockAlign;
+            for (var channel = 0; channel + 1 < blockAlign; channel += 2)
+            {
+                var sample = Marshal.ReadInt16(data, offset + channel);
+                Marshal.WriteInt16(data, offset + channel, (short)(sample * gain));
+            }
+        }
+
+        _audioFadeFrames -= frames;
     }
 
     private void QueueAudioBuffer(AudioBuffer buffer, int length)
@@ -904,20 +1704,20 @@ public sealed class VideoView : VisualElement
             Flags = 0,
         };
         Marshal.StructureToPtr(header, buffer.HeaderPointer, false);
-        if (waveOutPrepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf<WaveHeader>()) != 0)
+        if (waveOutPrepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf(typeof(WaveHeader))) != 0)
         {
             return;
         }
 
         buffer.Prepared = true;
-        if (waveOutWrite(_waveOut, buffer.HeaderPointer, Marshal.SizeOf<WaveHeader>()) == 0)
+        if (waveOutWrite(_waveOut, buffer.HeaderPointer, Marshal.SizeOf(typeof(WaveHeader))) == 0)
         {
             buffer.Queued = true;
             return;
         }
 
         // 写入失败时立刻还原本地状态，下一轮还能复用这块缓冲。
-        _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf<WaveHeader>());
+        _ = waveOutUnprepareHeader(_waveOut, buffer.HeaderPointer, Marshal.SizeOf(typeof(WaveHeader)));
         buffer.Prepared = false;
     }
 
@@ -930,7 +1730,7 @@ public sealed class VideoView : VisualElement
                 continue;
             }
 
-            var header = Marshal.PtrToStructure<WaveHeader>(buffer.HeaderPointer);
+            var header = (WaveHeader)Marshal.PtrToStructure(buffer.HeaderPointer, typeof(WaveHeader))!;
             if ((header.Flags & WaveHeaderDone) == 0)
             {
                 return true;
@@ -950,11 +1750,11 @@ public sealed class VideoView : VisualElement
         }
 
         var time = new MmTime { Type = TimeBytes };
-        var hr = waveOutGetPosition(_waveOut, ref time, Marshal.SizeOf<MmTime>());
+        var hr = waveOutGetPosition(_waveOut, ref time, Marshal.SizeOf(typeof(MmTime)));
         if (hr != 0)
         {
             time = new MmTime { Type = TimeMs };
-            hr = waveOutGetPosition(_waveOut, ref time, Marshal.SizeOf<MmTime>());
+            hr = waveOutGetPosition(_waveOut, ref time, Marshal.SizeOf(typeof(MmTime)));
         }
 
 
@@ -1049,10 +1849,17 @@ public sealed class VideoView : VisualElement
 
     private void RaiseFailed(string message)
     {
-        Raise(() => MediaFailed?.Invoke(this, message));
+        Raise(() =>
+        {
+            if (_statusPart is not null)
+            {
+                _statusPart.Text = message;
+            }
+
+            MediaFailed?.Invoke(this, message);
+        });
     }
 
-    private static int _runtimeStarted;
 
     [DllImport("mfplat.dll", ExactSpelling = true)]
     private static extern int MFStartup(int version, int flags);

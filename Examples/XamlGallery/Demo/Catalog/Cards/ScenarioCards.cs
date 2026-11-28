@@ -25,8 +25,8 @@ internal static class ScenarioCards
             Card(
                 "scenario.video",
                 "Video player",
-                "An in-tree Easel VideoView decoded by Media Foundation: an embedded H.264/AAC clip with transport, seek and time labels.",
-                "<controls:VideoView Width=\"480\" Height=\"270\" />",
+                "A built-in VideoView decoded by Media Foundation: an embedded H.264/AAC clip; a system-style, semi-transparent bottom template supplies auto-hiding transport, seek and time.",
+                "<VideoView Width=\"480\" Height=\"270\" />",
                 _ => new VideoPlayerView()),
             Card(
                 "scenario.chat",

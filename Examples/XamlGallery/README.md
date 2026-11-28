@@ -112,7 +112,7 @@ shape geometry (`Path`, `Polyline`, `Polygon`, `Line`) is computed in the view m
 | --- | --- |
 | Analytics dashboard | Gradient KPI tiles, a chart drawn with `Polyline`/`Polygon`/`Line`, progress goals, an activity feed, a refresh `[VeloxCommand]`. |
 | Settings page | Two-way bound `CheckBox`/`Slider`/`TextBox`/`ComboBox`, radio rows, and a save command that reports the snapshot. |
-| Video player | An embedded H.264/AAC clip decoded by Media Foundation and painted by the in-tree `VideoView` control, with transport, seek and time labels. |
+| Video player | An embedded H.264/AAC clip decoded by Media Foundation and painted by the built-in `VideoView`; its default theme control template supplies a system-style, semi-transparent, auto-hiding bottom transport with seek, time and volume. |
 | Chat | An `ItemsControl` with a message-bubble `DataTemplate`, a two-way composer and a send command. |
 
 ### Scenarios · Visual studies
@@ -247,9 +247,11 @@ not a Gallery demonstration; it stays in the runtime and the skill notes.
   luminance), both demonstrated in the Gradient studio card.
 - One `GalleryModel` is shared by the data and binding cards.
 - The video page is real media: the 12-second H.264/AAC clip is an embedded resource under
-  `Demo/Assets/Media/`, extracted to a temp folder on first use. The in-tree `VideoView` uses Media Foundation's
-  Source Reader to decode H.264 to RGB32 frames and AAC to PCM played through WinMM `waveOut`; the project has
-  no WPF, EVR or extra package.
+  `Demo/Assets/Media/`, extracted to a temp folder on first use. The runtime's `VideoView` uses Media Foundation's
+  Source Reader to decode H.264 to RGB32 frames and AAC to PCM played through WinMM `waveOut`; the control paints
+  the video, and its default theme template (`Themes/Defaults/VideoViewDefaults.xaml`) supplies a system-style,
+  semi-transparent, auto-hiding bottom transport with `MediaSeekBar` progress/volume and player buttons. The
+  project has no WPF, EVR or extra package.
 - Theme selection is Dark+ / Light+ / High contrast / Follow system; a switch rebuilds the visual root so
   every view reads the new theme resources and `Theme.Current` values.
 

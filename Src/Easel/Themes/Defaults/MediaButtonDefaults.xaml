@@ -1,0 +1,81 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Class="Easel.Themes.Defaults.MediaButtonDefaults">
+
+  <!-- Built-in player buttons: icon-only with a translucent hover circle, no generic Button chrome. -->
+  <Style TargetType="MediaButton">
+    <Style.Template>
+      <ControlTemplate TargetType="MediaButton">
+        <Grid x:Name="Root" IsHitTestVisible="False">
+          <Border x:Name="Hover"
+                  Background="#33FFFFFF"
+                  CornerRadius="16"
+                  Opacity="0"
+                  IsHitTestVisible="False" />
+          <TextBlock Text="{TemplateBinding Text}"
+                     Foreground="White"
+                     FontSize="16"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False" />
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsPointerOver" Value="True">
+            <Setters>
+              <Setter TargetName="Hover" Property="Opacity" Value="1" />
+            </Setters>
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True">
+            <Setters>
+              <Setter TargetName="Hover" Property="Opacity" Value="1" />
+            </Setters>
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setters>
+              <Setter TargetName="Root" Property="Opacity" Value="0.5" />
+            </Setters>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Style.Template>
+  </Style>
+
+  <!-- Centre play button: a translucent disc with a white glyph. -->
+  <Style TargetType="MediaBigPlayButton">
+    <Style.Template>
+      <ControlTemplate TargetType="MediaBigPlayButton">
+        <Grid x:Name="Root" IsHitTestVisible="False">
+          <Border Background="{DynamicResource VideoScrim}"
+                  BorderBrush="{DynamicResource VideoTrack}"
+                  BorderThickness="1"
+                  CornerRadius="32"
+                  IsHitTestVisible="False" />
+          <Border x:Name="Hover"
+                  Background="#22FFFFFF"
+                  CornerRadius="32"
+                  Opacity="0"
+                  IsHitTestVisible="False" />
+          <TextBlock Text="{TemplateBinding Text}"
+                     Foreground="White"
+                     FontSize="24"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False" />
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsPointerOver" Value="True">
+            <Setters>
+              <Setter TargetName="Hover" Property="Opacity" Value="1" />
+            </Setters>
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True">
+            <Setters>
+              <Setter TargetName="Hover" Property="Opacity" Value="1" />
+            </Setters>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Style.Template>
+  </Style>
+</ResourceDictionary>

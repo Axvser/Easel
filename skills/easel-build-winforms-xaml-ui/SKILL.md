@@ -1,6 +1,6 @@
 ﻿---
 name: easel-build-winforms-xaml-ui
-description: Build WinForms UI entirely with Easel's XAML runtime — bootstrap one VisualHost, author XAML views and controls, use layouts, resources/styles/templates, bindings/MVVM, themes (built-in Dark+/Light+, system follow, custom dictionaries), visual composition (gradients, opacity masks, effects, 3D transforms) and the built-in animation engine. Use when writing or reviewing Easel XAML, customizing Easel controls or types, theming an Easel app, or replacing hand-built WinForms UI with the visual runtime.
+description: Build WinForms UI entirely with Easel's XAML runtime — bootstrap one VisualHost, author XAML views and controls, use layouts, resources/styles/templates, bindings/MVVM, themes (built-in Dark+/Light+, system follow, custom dictionaries), visual composition (gradients, opacity masks, effects, 3D transforms) and the built-in animation engine, and media playback (`VideoView`). Use when writing or reviewing Easel XAML, customizing Easel controls or types, theming an Easel app, or replacing hand-built WinForms UI with the visual runtime.
 ---
 
 # Easel — build WinForms UI with XAML

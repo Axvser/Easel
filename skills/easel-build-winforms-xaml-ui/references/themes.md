@@ -51,7 +51,10 @@ The host merges the active theme dictionary into `VisualHost.Resources` in its c
 `MergedDictionaries`), so a control template can use `{DynamicResource Accent}` and other theme keys directly. On a
 theme switch the host syncs that dictionary's brushes and metrics in place. Built-in fallback control styles live
 under `Src/Easel/Themes/Defaults/` (merged by `Src/Easel/Themes/DefaultStyles.xaml`); they are template-based
-defaults keyed by control type and apply when the control has no explicit style.
+defaults keyed by control type and apply when the control has no explicit style. `VideoView`'s default template
+supplies a system-style, semi-transparent bottom transport: `VideoScrim` paints the panel, `VideoTrack` the rails
+and `Accent` the progress. `MediaSeekBar`, `MediaButton` and `MediaBigPlayButton` have their own implicit styles;
+the control itself paints the video.
 
 They are the source of truth for the current role names and values. They carry palette brushes (`BorderHover` is the
 neutral interactive hover border), metrics (`CornerRadius`, `InputCornerRadius`, `ControlHeight`, typography tokens

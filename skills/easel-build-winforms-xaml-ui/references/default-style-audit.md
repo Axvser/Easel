@@ -27,6 +27,10 @@ read `{DynamicResource}` — hover/pressed bands, focus rings, separators — st
 | `HeaderedContentControl` | `Background`, `BorderBrush`, `BorderThickness`, `CornerRadius`, `Padding` | `HeaderForeground`; the content host is inset by `Padding`. |
 | `Slider` | none (role chrome) | `TrackBrush`, `FillBrush`, `ThumbBrush`, `FocusRingBrush`. |
 | `ProgressBar` | `CornerRadius` | `TrackBrush`, `FillBrush`. |
+| `VideoView` | none (video surface; transport template) | The bottom overlay uses `VideoScrim`/`VideoTrack`, white text, rewind/play/forward media buttons, a speaker icon and the media seek bars; the control paints the video underneath the template root and fades the bar out while idle. |
+| `MediaSeekBar` | `ThumbSize`, `TrackHeight` | `VideoTrack` rail, `Accent` fill/thumb, `Focus` ring. |
+| `MediaButton` | none (media template) | White glyph; translucent white hover/pressed circle. |
+| `MediaBigPlayButton` | none (media template) | `VideoScrim` disc, `VideoTrack` rim, white glyph. |
 | `ScrollBar` | none (role chrome) | `TrackBrush`, `ThumbBrush`, `ThumbHoverBrush`, `ThumbRadius`. |
 | `Calendar` | `Background`, `BorderBrush`, `BorderThickness`, `CornerRadius`, `Padding` | `Foreground` is pushed to the month item; day/weekend/today colours stay theme. |
 | `CalendarItem` | `Background`, `BorderBrush`, `BorderThickness`, `CornerRadius`, `Padding` | `Foreground` covers the month title and day numbers. |

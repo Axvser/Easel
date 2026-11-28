@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Windows.Forms;
-using Gallery.Controls;
 using Gallery.Views;
 using Easel;
 using Easel.Visuals;
@@ -121,7 +120,6 @@ internal sealed class GallerySession : IDisposable
             window.Disposed -= OnWindowDisposed;
         }
 
-        VideoView.ShutdownRuntime();
         Theme.Dispose();
         ViewModel.Dispose();
     }

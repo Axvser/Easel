@@ -78,3 +78,5 @@
 | 大列表/表格虚拟化 | `VirtualizingListBox` 继承 `VirtualizingPanel`：统一 `ItemExtent`、可见窗、滚动回收；`ScrollViewer.CanContentScroll` 可选 | 自己维护可见区间并每步重建行 —— 基类已回收 |
 | 给 DataGrid 单元格换外观 | `DataGridColumn.CellTemplate` / `CellFactory`（行 item 是 DataContext，只有可见单元格实现） | 期待所有单元格都变元素 —— 未设置的列仍自绘以保性能 |
 | 大画布的视口/框选查询 | `SpatialGridHashMap<T>` + `SpatialVirtualization<T>`（`Easel.Visuals.Spatial`） | 每次全量遍历命中/框选 —— O(n) |
+
+- 视频控件：`VideoView` 用 `Source`/`AutoPlay`；transport 外观走 `VideoView`/`MediaSeekBar`/`MediaButton`/`MediaBigPlayButton` 的隐式样式（部件可省）。拖动暂停、预览目标帧、释放保持暂停是控件行为，模板换不掉；省略 `PART_Transport` 失去自动收起，省略 `PART_Rewind`/`PART_Forward` 失去 ±10s 按钮。暂停时 transport 保持可见；`MediaSeekBar` 自带 `SeekStarted`/`SeekCompleted`，不要在外层轮询 `IsDragging`。

@@ -18,6 +18,9 @@
     <defaults:CalendarDefaults />
     <defaults:MenuDefaults />
     <defaults:MiscDefaults />
+    <defaults:MediaSeekBarDefaults />
+    <defaults:MediaButtonDefaults />
+    <defaults:VideoViewDefaults />
   </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

@@ -57,6 +57,18 @@ This page lists each control's own properties and behaviour.
 
 Decorative template parts must set `IsHitTestVisible="False"`; that skips the part's own hit but keeps its children hittable, so an interactive child still receives input. The built-in default styles live under `Src/Easel/Themes/Defaults/` (one dictionary per control family, merged by `Src/Easel/Themes/DefaultStyles.xaml`), match the exact control type (a derived type needs its own style or `BasedOn`), and apply when no explicit style exists. `TemplateBinding` clears the target for a null value or for `Color.Empty` reported by a Color-typed CLR property, so an unset brush does not paint transparent text.
 
+## Media
+
+| Control | Key members | Behaviour |
+| --- | --- | --- |
+| `VideoView` | `Source` (local path), `AutoPlay` (default `true`), `Volume` (0–1), `Position` (`TimeSpan`, seek), `Duration`, `IsPlaying`, `Open`/`Play`/`Pause`/`Stop`, `MediaOpened`/`PlaybackEnded`/`MediaFailed` | A pure video surface: Media Foundation's Source Reader decodes H.264 to RGB32 frames and GDI+ paints them in the control; AAC is decoded to PCM and played through WinMM `waveOut`. No WPF, EVR or extra package; Windows only. The control's own render paints the video; a `ControlTemplate` overlays the transport. Dragging the seek bar pauses playback and previews the target frame (decoding past the keyframe); releasing leaves playback paused. The optional rewind/forward buttons skip 10 seconds and keep the current play/pause state. The transport stays visible while paused or while the volume/seek bar is being dragged, so those controls stay hittable; the periodic timer does not write `PART_Volume.Value` during a volume drag, WinMM volume is applied on release, and pressing the bar does not take focus. |
+| `MediaSeekBar` | `Minimum`, `Maximum`, `Value`, `ThumbSize`, `TrackHeight`, `IsDragging`, `ValueChanged`, `SeekStarted`, `SeekCompleted` | Player-specific horizontal seek bar. The control arranges `PART_Track`, `PART_Fill`, `PART_Thumb` and optional `PART_FocusRing`; a pointer press raises `SeekStarted`, moves raise `ValueChanged`, release raises `SeekCompleted`. Use it for a player's progress/volume instead of a generic `Slider`. |
+| `MediaButton` / `MediaBigPlayButton` | inherited `Button` members (`Text`, `Click`) | Icon-only transport buttons. The default media styles replace the generic Button chrome with a translucent hover/pressed circle (the big play uses a translucent disc). |
+
+The default `VideoView` template is a system-player-style, semi-transparent bottom overlay: elapsed/total time, a full-width seek line, rewind/play/forward, a speaker icon and a volume bar. `VideoScrim` paints the panel, `VideoTrack` the rails, `Accent` the fill/thumb, and the text is white. Template parts: `PART_Transport` (`Border`, the overlay that fades while idle), `PART_PlayPause` (`MediaButton`), `PART_Rewind`/`PART_Forward` (`MediaButton`, optional), `PART_Seek`/`PART_Volume` (`MediaSeekBar`), `PART_Position`/`PART_Duration` (`TextBlock`), `PART_BigPlay` (`MediaBigPlayButton`, optional) and `PART_Status` (`TextBlock`, optional). A custom template may omit any part; the video, the control methods and the seek-drag behaviour still work, and omitting `PART_Transport` simply disables the auto-hide animation. The transport bar is a theme template, not part of the control.
+
+The `MediaSeekBar` default style is in `Src/Easel/Themes/Defaults/MediaSeekBarDefaults.xaml`; it sets `ThumbSize`/`TrackHeight` and paints the parts with `VideoTrack`/`Accent`. The player buttons use `MediaButtonDefaults.xaml`. Both are implicit styles keyed by the media control type, so a custom theme can replace them.
+
 ## Selection and range
 
 | Control | Key members | Notes |
