@@ -2115,8 +2115,11 @@ public class VisualHost : System.Windows.Forms.Control
     {
         base.OnMouseCaptureChanged(e);
         // 捕获被系统或别的控件拿走时，按起事件的释放不会再到达；手势必须在这里收尾。
+        // 同时清掉按下的键，后续移动不能带着“仍按住”的标记路由给已失焦的元素。
         if (!Capture)
         {
+            _capture = null;
+            _buttons = MouseButtons.None;
             EndPointerGesture();
         }
     }

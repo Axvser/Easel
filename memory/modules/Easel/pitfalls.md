@@ -24,6 +24,10 @@
 - Source Reader 的 `SetCurrentPosition` 落在目标之前的关键帧；暂停预览用 `ShowFrameAt` 解码到目标，播放 seek 用 `seekFloor` 丢弃目标前帧；停在关键帧会让 Position 跳回关键帧/起点。
 - 拖动只由 `MediaSeekBar` 的 `SeekStarted`/`ValueChanged`/`SeekCompleted` 驱动；拖动中 `UpdateTemplateParts` 不回写 `Value`（拇指会被拉回），释放后保持暂停。
 - 播放器按钮和拖动条走各自的隐式样式（`MediaSeekBar`/`MediaButton`/`MediaBigPlayButton`），不要把 keyed Style 塞进 `VideoView` 模板：模板里的 `StaticResource` style 实测不生效，会退回通用 Button/Slider 外观。
-- 音量条拖动时 `_volumeDragging` 也要参与 `UpdateChrome` 的可见判定；只靠指针悬停时，条淡出后音量控件不可命中。拖动期间 `UpdateTemplateParts` 不回写 `PART_Volume.Value`，也不调用 `waveOutSetVolume`（松手一次应用）；`MediaSeekBar` 按下不 `Focus()`，避免焦点滚动/布局打断拖动。
+- 音量条拖动时 `_volumeDragging` 也要参与 `UpdateChrome` 的可见判定；只靠指针悬停时，条淡出后音量控件不可命中。拖动期间 `UpdateTemplateParts` 不回写 `PART_Volume.Value`；`MediaSeekBar` 按下不 `Focus()`，避免焦点滚动/布局打断拖动。
+- `Volume` 是 PCM 采样上的软件增益（`VideoView._audioGainQ16`，`ApplyGain` 在 `FillAudioBuffer` 里逐块应用），拖动中即时生效。不要用 `waveOutSetVolume` 实现它：那改的是本进程的 app-session 音量，同一进程的多个 `VideoView` 共享。增益变化时本块前 10ms 从 `_audioGainAppliedQ16` 线性过渡到新值；直接跳变会在缓冲边界形成爆音（暂停时改音量再播放必现）。
+- 音量/暂停的可闻延迟等于 `waveOut` 队列里的音频长度：`VideoView` 用 `AudioBufferCount × (1/AudioSlicesPerSecond)`，4×20ms 约 80ms；缓冲再大就会“松手后过一会儿才变”。
+- `MediaSeekBar.Value` 必须 `AffectsRender = true`：拇指/填充是子元素，`ArrangeParts` 只挪 `Bounds`，不会自己失效。靠视频帧驱动的重画只在播放时存在，暂停时拇指会停住不动。
+- 捕获被夺走（Alt+Tab、别的窗口取走 capture）时元素收不到 Released：`VisualHost.OnMouseCaptureChanged` 清 `_capture` 与 `_buttons`；`MediaSeekBar` 在“无左键按下”的移动里结束拖动并发一次 `SeekCompleted`。缺任一处，之后单纯悬停就会改值（进度条会直接跳播）。
 - 播放器默认样式用 `VideoScrim`/`VideoTrack`；新增主题（含 Gallery Midnight）要同时提供这两个 brush；缺少时面板/轨道为空。
 - 音频填充只搬 `_audioBlockAlign` 的整帧；跨 `waveOut` 缓冲的余量要 `AppendPending` 到下一块，切断 PCM 帧会形成周期性爆音。`SeekAudio` 清空余量并做 5ms 淡入。

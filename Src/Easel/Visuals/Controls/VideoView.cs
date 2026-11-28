@@ -26,8 +26,10 @@ namespace Easel.Visuals.Controls;
 /// </para>
 /// <para>
 /// Video is decoded by Media Foundation's Source Reader to RGB32 and painted by this control; AAC is decoded to PCM
-/// and played through WinMM <c>waveOut</c>. The control never uses WPF or EVR and needs no extra package. Media
-/// Foundation is Windows-only; audio falls back to silence when no output device is available.
+/// and played through WinMM <c>waveOut</c>. <see cref="Volume"/> scales those PCM samples, so it changes only this
+/// player and takes effect on the next buffer; it never writes the device or app-session volume. The control never
+/// uses WPF or EVR and needs no extra package. Media Foundation is Windows-only; audio falls back to silence when no
+/// output device is available.
 /// </para>
 /// </remarks>
 public sealed class VideoView : TemplatedControl
@@ -47,6 +49,9 @@ public sealed class VideoView : TemplatedControl
     private const uint WaveMapper = unchecked((uint)-1);
     private const uint WaveHeaderDone = 0x1;
     private const uint WaveHeaderPrepared = 0x2;
+    // 队列长度决定音量/暂停要等多久才听到；4×20ms 约留 80ms 延迟与 80ms 余量。
+    private const int AudioBufferCount = 4;
+    private const int AudioSlicesPerSecond = 50;
     private static readonly TimeSpan SkipStep = TimeSpan.FromSeconds(10d);
 
     private static Guid MajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
@@ -99,6 +104,10 @@ public sealed class VideoView : TemplatedControl
     private int _audioPendingStart;
     private int _audioPendingCount;
     private int _audioFadeFrames;
+    // 音量按 PCM 采样做软件增益，不走 waveOutSetVolume：后者改的是本进程的 app-session 音量。
+    private int _audioGainQ16 = (int)(0.75d * 65536d);
+    // 上一块实际写出的增益；增益变化时从它线性过渡到新值，避免缓冲边界爆音（暂停改音量再播放时必现）。
+    private int _audioGainAppliedQ16 = (int)(0.75d * 65536d);
     private IntPtr _waveOut;
     private volatile bool _audioActive;
     private int _audioSampleRate = 48000;
@@ -415,7 +424,6 @@ public sealed class VideoView : TemplatedControl
                 || (System.Windows.Forms.Control.MouseButtons & System.Windows.Forms.MouseButtons.Left) == 0))
         {
             _volumeDragging = false;
-            ApplyWaveOutVolume(Volume);
             ShowChrome();
         }
 
@@ -563,45 +571,22 @@ public sealed class VideoView : TemplatedControl
 
     private void OnVolumeChanged(double value)
     {
-        // 拖动期间不碰 WinMM：音量在松手时一次应用，避免驱动调用阻塞 UI。
-        if (_waveOut != IntPtr.Zero && !_volumeDragging)
-        {
-            ApplyWaveOutVolume(value);
-        }
+        // 增益落在下一块 PCM 上，拖动过程中也即时生效；不碰 app-session 音量，进程内其它播放器不受影响。
+        var clamped = Clamp(value, 0d, 1d);
+        Interlocked.Exchange(ref _audioGainQ16, (int)Math.Round(clamped * 65536d));
 
         if (_volumePart is not null && !_volumeDragging)
         {
             _updatingVolume = true;
             try
             {
-                _volumePart.Value = value * 100d;
+                _volumePart.Value = clamped * 100d;
             }
             finally
             {
                 _updatingVolume = false;
             }
         }
-    }
-
-    private void ApplyWaveOutVolume(double value)
-    {
-        var handle = _waveOut;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        var level = (uint)(Clamp(value, 0d, 1d) * 0xFFFF);
-        ThreadPool.QueueUserWorkItem(_ =>
-        {
-            try
-            {
-                _ = waveOutSetVolume(handle, level | (level << 16));
-            }
-            catch
-            {
-            }
-        });
     }
 
     /// <inheritdoc />
@@ -845,7 +830,6 @@ public sealed class VideoView : TemplatedControl
     private void OnVolumeCompleted(object? sender, EventArgs e)
     {
         _volumeDragging = false;
-        ApplyWaveOutVolume(Volume);
         ShowChrome();
     }
 
@@ -863,7 +847,7 @@ public sealed class VideoView : TemplatedControl
         => $"{(int)value.TotalMinutes}:{value.Seconds:00}";
 
     private static double Clamp(double value, double min, double max)
-        => value < min ? min : value > max ? max : value;
+        => double.IsNaN(value) ? min : value < min ? min : value > max ? max : value;
 
     private void StartDecode(string path)
     {
@@ -1408,8 +1392,10 @@ public sealed class VideoView : TemplatedControl
 
         _waveOut = handle;
         _audioFadeFrames = Math.Max(1, rate / 200);
-        var bufferSize = Math.Max(format.BlockAlign * 1024, (int)(format.AvgBytesPerSecond / 5));
-        for (var index = 0; index < 4; index++)
+        // 设备从静音开始，第一块直接按目标增益，不需要从上一场的增益过渡。
+        _audioGainAppliedQ16 = Volatile.Read(ref _audioGainQ16);
+        var bufferSize = Math.Max(format.BlockAlign * 64, (int)(format.AvgBytesPerSecond / AudioSlicesPerSecond));
+        for (var index = 0; index < AudioBufferCount; index++)
         {
             _audioBuffers.Add(new AudioBuffer
             {
@@ -1419,8 +1405,6 @@ public sealed class VideoView : TemplatedControl
             });
         }
 
-        var level = (uint)(Clamp(Volume, 0d, 1d) * 0xFFFF);
-        _ = waveOutSetVolume(_waveOut, level | (level << 16));
         return true;
     }
 
@@ -1623,8 +1607,45 @@ public sealed class VideoView : TemplatedControl
             }
         }
 
+        ApplyGain(buffer.Data, written);
         ApplyFade(buffer.Data, written);
         return written;
+    }
+
+    // 软件音量：把每个 16 位采样乘以增益。增益是 Q16，65536 为原样。
+    // 目标增益变化时，本块前 10ms 从上一块的增益线性过渡，否则跳变会在缓冲边界形成“咔”声。
+    private void ApplyGain(IntPtr data, int length)
+    {
+        var target = Volatile.Read(ref _audioGainQ16);
+        var previous = _audioGainAppliedQ16;
+        if (target == previous && target >= 65536)
+        {
+            return;
+        }
+
+        var blockAlign = Math.Max(1, _audioBlockAlign);
+        var frames = length / blockAlign;
+        if (frames <= 0)
+        {
+            _audioGainAppliedQ16 = target;
+            return;
+        }
+
+        var rampFrames = target == previous ? 0 : Math.Min(frames, Math.Max(1, _audioSampleRate / 100));
+        for (var frame = 0; frame < frames; frame++)
+        {
+            var gain = frame < rampFrames
+                ? previous + (int)((long)(target - previous) * frame / rampFrames)
+                : target;
+            var offset = frame * blockAlign;
+            for (var byteIndex = 0; byteIndex + 1 < blockAlign; byteIndex += 2)
+            {
+                var sample = Marshal.ReadInt16(data, offset + byteIndex);
+                Marshal.WriteInt16(data, offset + byteIndex, (short)((sample * gain) >> 16));
+            }
+        }
+
+        _audioGainAppliedQ16 = target;
     }
 
     private int ConsumePending(IntPtr destination, int capacity)
@@ -2114,9 +2135,6 @@ public sealed class VideoView : TemplatedControl
 
     [DllImport("winmm.dll", ExactSpelling = true)]
     private static extern int waveOutGetPosition(IntPtr handle, ref MmTime time, int size);
-
-    [DllImport("winmm.dll", ExactSpelling = true)]
-    private static extern int waveOutSetVolume(IntPtr handle, uint volume);
 
     [DllImport("winmm.dll", ExactSpelling = true)]
     private static extern int waveOutClose(IntPtr handle);

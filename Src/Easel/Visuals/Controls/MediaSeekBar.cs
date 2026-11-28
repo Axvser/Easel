@@ -9,7 +9,8 @@ namespace Easel.Visuals.Controls;
 /// <para>
 /// The control arranges <c>PART_Track</c>, <c>PART_Fill</c>, <c>PART_Thumb</c> and the optional
 /// <c>PART_FocusRing</c> from its template. It owns the pointer interaction: pressing starts a seek, moving raises
-/// <see cref="ValueChanged"/> for preview, and releasing raises <see cref="SeekCompleted"/>.
+/// <see cref="ValueChanged"/> for preview, and releasing raises <see cref="SeekCompleted"/>. A move without the left
+/// button held (the host lost pointer capture, so the release never arrived) completes the seek instead of dragging.
 /// </para>
 /// <para>
 /// The default theme style draws the parts with the active palette; a custom style may replace it.
@@ -41,7 +42,8 @@ public class MediaSeekBar : TemplatedControl
         nameof(Value), typeof(double), typeof(MediaSeekBar),
         new PropertyMetadata(0d, null, static (target, value) => Clamp((double)value!, ((MediaSeekBar)target).Minimum, ((MediaSeekBar)target).Maximum))
         {
-            AffectsRender = false,
+            // 部件是子元素，改 Value 只重排它们；没有这一帧失效，暂停（没有视频帧驱动重画）时拇指不动。
+            AffectsRender = true,
         });
 
     /// <summary>The diameter of the thumb, in device-independent pixels.</summary>
@@ -199,11 +201,22 @@ public class MediaSeekBar : TemplatedControl
     protected override void OnPointerMoved(VisualPointerEventArgs args)
     {
         base.OnPointerMoved(args);
-        if (_dragging)
+        if (!_dragging)
         {
-            SetFromX(args.GetPosition(this).X);
-            args.Handled = true;
+            return;
         }
+
+        // 捕获被夺走时收不到 Released；没有按下的移动必须结束拖动，不能把悬停当成继续拖。
+        if ((args.Buttons & MouseButtons.Left) == 0)
+        {
+            _dragging = false;
+            SeekCompleted?.Invoke(this, EventArgs.Empty);
+            args.Handled = true;
+            return;
+        }
+
+        SetFromX(args.GetPosition(this).X);
+        args.Handled = true;
     }
 
     /// <inheritdoc />

@@ -75,6 +75,40 @@ public sealed class MediaSeekBarTests
             $"the release keeps the dragged position; value={bar.Value:0.###}");
     }
 
+    [TestMethod]
+    public void MediaSeekBar_LostCaptureEndsTheDragInsteadOfHovering()
+    {
+        using var surface = new VisualHost { Size = new Size(240, 30), DpiScaleOverride = 1f };
+        using var bar = new VC.MediaSeekBar
+        {
+            Width = 200d,
+            Height = 24d,
+            Minimum = 0d,
+            Maximum = 100d,
+            HorizontalAlignment = Easel.Controls.HorizontalAlignment.Left,
+            VerticalAlignment = Easel.Controls.VerticalAlignment.Top,
+        };
+        surface.Root = bar;
+        Layout(surface, 240, 30);
+
+        var completed = 0;
+        bar.SeekCompleted += (_, _) => completed++;
+
+        Assert.IsTrue(surface.ProcessPointerDown(new PointF(180f, 12f), MouseButtons.Left));
+        surface.ProcessPointerMove(new PointF(160f, 12f));
+        Assert.IsTrue(bar.IsDragging);
+
+        // 捕获被别的窗口夺走：释放事件不会再来；之后的移动不是拖动。
+        surface.CancelPointerGesture();
+        var dragged = bar.Value;
+
+        surface.ProcessPointerMove(new PointF(20f, 12f));
+
+        Assert.IsFalse(bar.IsDragging, "a move without the left button must end the lost-capture drag");
+        Assert.AreEqual(1, completed, "the lost capture still completes the seek once");
+        Assert.AreEqual(dragged, bar.Value, 0.0001d, "hovering after capture loss must not move the value");
+    }
+
     private static void Layout(VisualHost surface, int width, int height)
     {
         using var bitmap = new Bitmap(1, 1);

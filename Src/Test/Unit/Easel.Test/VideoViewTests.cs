@@ -57,6 +57,9 @@ public sealed class VideoViewTests
 
         view.Volume = -1d;
         Assert.AreEqual(0d, view.Volume, 0.0001, "volume clamps at 0");
+
+        view.Volume = double.NaN;
+        Assert.IsFalse(double.IsNaN(view.Volume), "a NaN volume coerces to a usable level");
     }
 
     [TestMethod]
