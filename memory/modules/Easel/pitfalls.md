@@ -12,5 +12,6 @@
 - 快照位图的底色取同一个解析色；把岛放在绿色 `Border` 外、指望它透出绿色，只会得到画布色。
 - 逻辑矩形的物理摆放是 `floor(起点)`/`ceil(远边)`；先 `Rectangle.Round` 再缩放会在 1.5 倍屏上缩进 1px。
 - 快照输入代理也要挖弹层的洞（`VisualHost.RefreshNativeRegions` 会刷新注册过的代理）；缺它时快照岛上的弹层点不到。
+- 新岛在 `Controls.Add` 前必须 `Visible = false`：句柄按控件默认尺寸在父窗口 (0,0) 创建时，重定向表面会带上窗口左上角那块，随后被整体搬到岛的位置，形成一帧错位画面；`PlaceNative` 在落位后才第一次显示。锚点：`Src/Easel/Visuals/VisualHost.cs` 的 `PlaceNative`。
 
 依据：`NativeChildrenTests` / `NativeEmbeddingTests`。

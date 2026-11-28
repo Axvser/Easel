@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using Demo.Services;
 using Demo.Views;
 using Easel;
 using Easel.Visuals;
@@ -121,6 +122,7 @@ internal sealed class GallerySession : IDisposable
             window.Disposed -= OnWindowDisposed;
         }
 
+        VideoMediaHost.Shutdown();
         Theme.Dispose();
         ViewModel.Dispose();
     }
@@ -145,39 +147,14 @@ internal sealed class GallerySession : IDisposable
 
     private void OnWindowDisposed(object? sender, EventArgs e) => Dispose();
 
-    // 第一次创建 WPF 媒体宿主会初始化一次性的互操作/媒体栈（约 200ms）；放到后台 STA 线程预热，换页不再付这笔钱。
-    private static void WarmUpMediaStack()
+    // WPF 媒体与互操作初始化是 UI 线程上的开销；窗口画出后在空闲时预热共享视频宿主，换页不再付这笔钱。
+    private void WarmUpMediaStack()
     {
         if (Interlocked.Exchange(ref _mediaWarmupStarted, 1) != 0)
         {
             return;
         }
 
-        var thread = new Thread(static () =>
-        {
-            try
-            {
-                var media = new System.Windows.Controls.MediaElement
-                {
-                    LoadedBehavior = System.Windows.Controls.MediaState.Manual,
-                    UnloadedBehavior = System.Windows.Controls.MediaState.Manual,
-                };
-                using var host = new System.Windows.Forms.Integration.ElementHost { Child = media };
-                var player = new System.Windows.Media.MediaPlayer();
-                player.Close();
-                host.Child = null;
-                media.Close();
-            }
-            catch (Exception)
-            {
-                // 预热失败只影响速度；页面仍会在自己的线程上完成初始化。
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "Easel media warmup",
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
+        _shell?.Surface?.Post(VideoMediaHost.Prewarm);
     }
 }

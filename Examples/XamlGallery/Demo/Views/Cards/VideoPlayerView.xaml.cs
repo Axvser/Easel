@@ -1,41 +1,36 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms;
-using System.Windows.Forms.Integration;
 using System.Windows.Media;
+using Demo.Services;
 using Timer = System.Windows.Forms.Timer;
 
 namespace Demo.Views.Cards;
 
-/// <summary>A real video page: WPF MediaElement hosted in the single native island, XAML transport controls.</summary>
+/// <summary>A real video page: the shared WPF MediaElement hosted in the single native island, XAML transport controls.</summary>
 public sealed partial class VideoPlayerView : ThemedDockPanel
 {
     private readonly Timer _timer = new() { Interval = 60 };
-    private ElementHost? _elementHost;
     private MediaElement? _video;
     private bool _updatingFromVideo;
     private bool _mediaStarted;
 
-    /// <summary>Creates the page, schedules the embedded clip and starts polling playback state.</summary>
+    /// <summary>Creates the page, attaches the shared media host and starts polling playback state.</summary>
     public VideoPlayerView()
     {
         InitializeComponent();
 
-        _video = new MediaElement
+        VideoMediaHost.Attach(videoHost);
+        _video = VideoMediaHost.Media;
+        if (_video is { } video)
         {
-            LoadedBehavior = MediaState.Manual,
-            UnloadedBehavior = MediaState.Manual,
-            ScrubbingEnabled = true,
-            Stretch = Stretch.Uniform,
-            Volume = 0.75,
-        };
-        _video.MediaOpened += OnMediaOpened;
-        _video.MediaEnded += OnMediaEnded;
-        _video.MediaFailed += OnMediaFailed;
+            video.MediaOpened += OnMediaOpened;
+            video.MediaEnded += OnMediaEnded;
+            video.MediaFailed += OnMediaFailed;
+        }
 
-        // NativeControlHost positions the child explicitly; a Dock style would make it fill the VisualHost.
-        _elementHost = new ElementHost { Child = _video };
-        videoHost.Child = _elementHost;
+        _mediaStarted = VideoMediaHost.IsStarted;
+        RefreshFromMedia();
         _timer.Tick += OnTimerTick;
         _timer.Start();
     }
@@ -45,14 +40,8 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
     {
         _mediaStarted = true;
         _timer.Interval = 200;
-        if (_video is not { } video)
-        {
-            return;
-        }
-
-        video.Source = new Uri(MediaAssets.Resolve("aurora-drift.mp4"));
-        // With LoadedBehavior.Manual the clip does not open until the first Play; start it here.
-        video.Play();
+        VideoMediaHost.Start(MediaAssets.Resolve("aurora-drift.mp4"));
+        playButton.Text = "Pause";
     }
 
     /// <inheritdoc />
@@ -62,42 +51,64 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
         {
             _timer.Stop();
             _timer.Dispose();
-            if (_video is not null)
+            if (_video is { } video)
             {
-                _video.MediaOpened -= OnMediaOpened;
-                _video.MediaEnded -= OnMediaEnded;
-                _video.MediaFailed -= OnMediaFailed;
-                _video.Stop();
-                _video.Close();
-                _video = null;
+                video.MediaOpened -= OnMediaOpened;
+                video.MediaEnded -= OnMediaEnded;
+                video.MediaFailed -= OnMediaFailed;
             }
 
-            if (_elementHost is not null)
-            {
-                videoHost.Child = null;
-                _elementHost.Dispose();
-                _elementHost = null;
-            }
+            VideoMediaHost.Detach(videoHost);
+            _video = null;
         }
 
         base.Dispose(disposing);
     }
 
+    // 复用一个已经打开过的媒体：新页面的标签和滑块要直接取当前状态，不能等 MediaOpened。
+    private void RefreshFromMedia()
+    {
+        if (_video is not { NaturalDuration.HasTimeSpan: true } video)
+        {
+            playButton.Text = "Play";
+            return;
+        }
+
+        var total = video.NaturalDuration.TimeSpan;
+        var position = video.Position > total ? total : video.Position;
+        _updatingFromVideo = true;
+        seekSlider.Value = total.TotalSeconds <= 0d ? 0d : position.TotalSeconds / total.TotalSeconds * 100d;
+        _updatingFromVideo = false;
+        positionText.Text = Format(position);
+        durationText.Text = Format(total);
+        playButton.Text = VideoMediaHost.WantsPlayback ? "Pause" : "Play";
+    }
+
     private void OnMediaOpened(object? sender, RoutedEventArgs e)
     {
-        // Start muted-free on open so the page shows the clip immediately; the button still toggles playback.
-        if (_video is { } video)
+        if (_video is not { } video)
         {
-            durationText.Text = Format(video.NaturalDuration.HasTimeSpan
-                ? video.NaturalDuration.TimeSpan
-                : TimeSpan.Zero);
-            video.Play();
+            return;
+        }
+
+        durationText.Text = Format(video.NaturalDuration.HasTimeSpan
+            ? video.NaturalDuration.TimeSpan
+            : TimeSpan.Zero);
+        if (VideoMediaHost.WantsPlayback)
+        {
+            VideoMediaHost.Play();
             playButton.Text = "Pause";
+        }
+        else
+        {
+            VideoMediaHost.Pause();
+            playButton.Text = "Play";
         }
     }
 
     private void OnMediaEnded(object? sender, RoutedEventArgs e)
     {
+        VideoMediaHost.Pause();
         playButton.Text = "Play";
         if (_video is { } video)
         {
@@ -118,9 +129,9 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
             return;
         }
 
-        if (video.CanPause && playButton.Text == "Pause")
+        if (VideoMediaHost.WantsPlayback && video.CanPause)
         {
-            video.Pause();
+            VideoMediaHost.Pause();
             playButton.Text = "Play";
             return;
         }
@@ -130,7 +141,7 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
             video.Position = TimeSpan.Zero;
         }
 
-        video.Play();
+        VideoMediaHost.Play();
         playButton.Text = "Pause";
     }
 
@@ -167,8 +178,9 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
         positionText.Text = Format(position);
         durationText.Text = Format(total);
 
-        if (playButton.Text == "Pause" && position >= total - TimeSpan.FromMilliseconds(250d))
+        if (VideoMediaHost.WantsPlayback && position >= total - TimeSpan.FromMilliseconds(250d))
         {
+            VideoMediaHost.Pause();
             playButton.Text = "Play";
         }
     }

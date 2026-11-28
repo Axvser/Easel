@@ -15,6 +15,7 @@
 - Data 组的虚拟化卡：`data.virtualizing-list-box`（`VirtualizingListBox` 5k，带选择）、`data.virtualizing-stack`（直接 `VirtualizingStackPanel` 100k）、`data.virtualizing-panel`（`VirtualLogPanel` 自定义 stack 子类 100k/1M + created/reused/recycled 计数）、`data.virtualizing-wrap`（`VirtualizingWrapPanel` 5k tiles）。抽象引擎 `VirtualizingPanel` 接收 `VirtualizationLayoutContext`，concrete 布局有 `VirtualizingStackPanel`（`ItemExtent`/`Spacing`）、`VirtualizingListBox`、`VirtualizingWrapPanel`、`VirtualizingUniformGrid`；`VirtualizationSpatialIndex` 是二维网格哈希。测试在 `Src/Test/Unit/Easel.Test/VirtualizingPanelScenarioTests.cs`、`VirtualizingEngine*Tests.cs`、`VirtualizingStackPanelContractTests.cs`、`VirtualizingWrapPanelTests.cs`、`VirtualizingUniformGridTests.cs`。
 - WinForms native 组（`Examples/XamlGallery/Demo/Catalog/Cards/NativeCards.cs`）是 5 个真实托管场景，没有 `IsSnapshot` 快照卡：`native.workspace`（DataGridView/DataTable + TreeView + 原生编辑器 + ToolStrip/StatusStrip）、`native.embed`（原生 GroupBox 内放 Easel 视觉子树，与原生 ListBox 互驱）、`native.property`（PropertyGrid + CLR 设置对象）、`native.binding`、`native.host`。拆卸期用 `_detached` + `Native.IsDisposed` 守卫原生事件。原生岛在滚动时由 `ScrollContentPresenter` 触发 `VisualHost.RefreshNativePlacements()` 重摆；快照代理走 `NativeElement.RefreshSnapshotPlacement()`。
 - 启动开关在 `GalleryCapture`：`--group` 同时匹配组名与分区名，`--scroll` 只对单个 target 生效，`--preview-only` 隐藏两侧栏。
+- 媒体页：音频 `PlayerView` 每页新建 WPF `MediaPlayer`；视频 `VideoPlayerView` 共用 `Demo/Services/VideoMediaHost` 的一份 `ElementHost`+`MediaElement`，页面只挂/摘并在切走时暂停。窗口 Shown 后 `Surface.Post` 在 UI 线程预热媒体栈与 HwndSource。
 
 ## IndustrialWorkbench
 

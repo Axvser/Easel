@@ -1660,6 +1660,9 @@ public class VisualHost : System.Windows.Forms.Control
 
         if (!_nativeChildren.TryGetValue(owner, out var existing))
         {
+            // 新岛在落位前保持隐藏：句柄按控件默认尺寸在父窗口 (0,0) 创建时，
+            // 重定向表面会带上父窗口左上角那一块，随后被整体搬到岛上位置，形成一帧错位画面。
+            child.Visible = false;
             _nativeChildren[owner] = child;
             _nativeTreeOrder[owner] = _nativeOrderCounter++;
             Controls.Add(child);
@@ -1669,6 +1672,8 @@ public class VisualHost : System.Windows.Forms.Control
         {
             Controls.Remove(existing);
             RestoreNativeRegion(existing);
+            // 换掉的岛同样先藏再挂，理由见上面的新岛分支。
+            child.Visible = false;
             _nativeChildren[owner] = child;
             Controls.Add(child);
             ReorderNativeChildren();
@@ -1742,6 +1747,7 @@ public class VisualHost : System.Windows.Forms.Control
             owner.IsBeingPlaced = false;
         }
 
+        // 隐藏过的岛在这里才第一次创建句柄：尺寸已经落位，重定向表面不会带上父窗口左上角。
         child.Visible = true;
 
         // 可见交集用窗口区域表达，而不是把窗口本身缩小：缩小会连原生内容一起重排
