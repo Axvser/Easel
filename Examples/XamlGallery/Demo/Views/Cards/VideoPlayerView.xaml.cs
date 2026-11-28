@@ -1,36 +1,26 @@
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Forms;
-using System.Windows.Media;
-using Demo.Services;
+using Gallery.Controls;
 using Timer = System.Windows.Forms.Timer;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
-/// <summary>A real video page: the shared WPF MediaElement hosted in the single native island, XAML transport controls.</summary>
+/// <summary>A real video page: an Easel <see cref="VideoView"/> decoded by Media Foundation, with XAML transport controls.</summary>
 public sealed partial class VideoPlayerView : ThemedDockPanel
 {
     private readonly Timer _timer = new() { Interval = 60 };
-    private MediaElement? _video;
+    private VideoView? _video;
     private bool _updatingFromVideo;
     private bool _mediaStarted;
 
-    /// <summary>Creates the page, attaches the shared media host and starts polling playback state.</summary>
+    /// <summary>Creates the page, schedules the embedded clip and starts polling playback state.</summary>
     public VideoPlayerView()
     {
         InitializeComponent();
 
-        VideoMediaHost.Attach(videoHost);
-        _video = VideoMediaHost.Media;
-        if (_video is { } video)
-        {
-            video.MediaOpened += OnMediaOpened;
-            video.MediaEnded += OnMediaEnded;
-            video.MediaFailed += OnMediaFailed;
-        }
-
-        _mediaStarted = VideoMediaHost.IsStarted;
-        RefreshFromMedia();
+        _video = videoView;
+        _video.MediaOpened += OnMediaOpened;
+        _video.PlaybackEnded += OnPlaybackEnded;
+        _video.MediaFailed += OnMediaFailed;
         _timer.Tick += OnTimerTick;
         _timer.Start();
     }
@@ -40,8 +30,11 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
     {
         _mediaStarted = true;
         _timer.Interval = 200;
-        VideoMediaHost.Start(MediaAssets.Resolve("aurora-drift.mp4"));
-        playButton.Text = "Pause";
+        if (_video is { } video)
+        {
+            video.Volume = 0.75f;
+            video.Open(MediaAssets.Resolve("aurora-drift.mp4"));
+        }
     }
 
     /// <inheritdoc />
@@ -54,72 +47,47 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
             if (_video is { } video)
             {
                 video.MediaOpened -= OnMediaOpened;
-                video.MediaEnded -= OnMediaEnded;
+                video.PlaybackEnded -= OnPlaybackEnded;
                 video.MediaFailed -= OnMediaFailed;
+                video.Stop();
             }
 
-            VideoMediaHost.Detach(videoHost);
             _video = null;
         }
 
         base.Dispose(disposing);
     }
 
-    // 复用一个已经打开过的媒体：新页面的标签和滑块要直接取当前状态，不能等 MediaOpened。
-    private void RefreshFromMedia()
-    {
-        if (_video is not { NaturalDuration.HasTimeSpan: true } video)
-        {
-            playButton.Text = "Play";
-            return;
-        }
-
-        var total = video.NaturalDuration.TimeSpan;
-        var position = video.Position > total ? total : video.Position;
-        _updatingFromVideo = true;
-        seekSlider.Value = total.TotalSeconds <= 0d ? 0d : position.TotalSeconds / total.TotalSeconds * 100d;
-        _updatingFromVideo = false;
-        positionText.Text = Format(position);
-        durationText.Text = Format(total);
-        playButton.Text = VideoMediaHost.WantsPlayback ? "Pause" : "Play";
-    }
-
-    private void OnMediaOpened(object? sender, RoutedEventArgs e)
+    private void OnMediaOpened(object? sender, EventArgs e)
     {
         if (_video is not { } video)
         {
             return;
         }
 
-        durationText.Text = Format(video.NaturalDuration.HasTimeSpan
-            ? video.NaturalDuration.TimeSpan
-            : TimeSpan.Zero);
-        if (VideoMediaHost.WantsPlayback)
-        {
-            VideoMediaHost.Play();
-            playButton.Text = "Pause";
-        }
-        else
-        {
-            VideoMediaHost.Pause();
-            playButton.Text = "Play";
-        }
+        durationText.Text = Format(video.Duration);
+        video.Play();
+        playButton.Text = "Pause";
     }
 
-    private void OnMediaEnded(object? sender, RoutedEventArgs e)
+    private void OnPlaybackEnded(object? sender, EventArgs e)
     {
-        VideoMediaHost.Pause();
         playButton.Text = "Play";
-        if (_video is { } video)
+        if (_video is not { } video)
         {
-            video.Position = video.NaturalDuration.HasTimeSpan ? video.NaturalDuration.TimeSpan : TimeSpan.Zero;
+            return;
         }
+
+        _updatingFromVideo = true;
+        seekSlider.Value = 100d;
+        _updatingFromVideo = false;
+        positionText.Text = Format(video.Duration);
     }
 
-    private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs e)
+    private void OnMediaFailed(object? sender, string message)
     {
         playButton.Text = "Unavailable";
-        positionText.Text = e.ErrorException?.GetType().Name ?? "media error";
+        positionText.Text = message;
     }
 
     private void OnPlayClicked(object? sender, EventArgs e)
@@ -129,30 +97,30 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
             return;
         }
 
-        if (VideoMediaHost.WantsPlayback && video.CanPause)
+        if (video.IsPlaying)
         {
-            VideoMediaHost.Pause();
+            video.Pause();
             playButton.Text = "Play";
             return;
         }
 
-        if (video.NaturalDuration.HasTimeSpan && video.Position >= video.NaturalDuration.TimeSpan)
+        if (video.Duration > TimeSpan.Zero && video.Position >= video.Duration)
         {
             video.Position = TimeSpan.Zero;
         }
 
-        VideoMediaHost.Play();
+        video.Play();
         playButton.Text = "Pause";
     }
 
     private void OnSeekChanged(object? sender, EventArgs e)
     {
-        if (_updatingFromVideo || _video is not { NaturalDuration.HasTimeSpan: true } video || seekSlider is null)
+        if (_updatingFromVideo || _video is not { } video || seekSlider is null || video.Duration <= TimeSpan.Zero)
         {
             return;
         }
 
-        var target = TimeSpan.FromSeconds(video.NaturalDuration.TimeSpan.TotalSeconds * (seekSlider.Value / 100d));
+        var target = TimeSpan.FromSeconds(video.Duration.TotalSeconds * (seekSlider.Value / 100d));
         video.Position = target;
         positionText.Text = Format(target);
     }
@@ -165,22 +133,26 @@ public sealed partial class VideoPlayerView : ThemedDockPanel
             return;
         }
 
-        if (_video is not { NaturalDuration.HasTimeSpan: true } video)
+        if (_video is not { } video || video.Duration <= TimeSpan.Zero)
         {
             return;
         }
 
-        var total = video.NaturalDuration.TimeSpan;
-        var position = video.Position > total ? total : video.Position;
+        var total = video.Duration;
+        var position = video.Position;
+        if (position > total)
+        {
+            position = total;
+        }
+
         _updatingFromVideo = true;
         seekSlider.Value = total.TotalSeconds <= 0d ? 0d : position.TotalSeconds / total.TotalSeconds * 100d;
         _updatingFromVideo = false;
         positionText.Text = Format(position);
         durationText.Text = Format(total);
 
-        if (VideoMediaHost.WantsPlayback && position >= total - TimeSpan.FromMilliseconds(250d))
+        if (video.IsPlaying && position >= total - TimeSpan.FromMilliseconds(250d))
         {
-            VideoMediaHost.Pause();
             playButton.Text = "Play";
         }
     }

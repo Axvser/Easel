@@ -1,6 +1,6 @@
-using Demo.Views.Cards;
+using Gallery.Views.Cards;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The animation card group: each card runs a scene and shows the markup that produces it.</summary>
 internal static class AnimationCards

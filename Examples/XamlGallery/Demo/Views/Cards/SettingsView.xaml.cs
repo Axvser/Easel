@@ -1,6 +1,6 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The settings page; the fields are XAML controls bound two-way to the view model.</summary>
 public sealed partial class SettingsView : ThemedDockPanel

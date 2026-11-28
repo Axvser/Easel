@@ -1,7 +1,7 @@
 using Easel;
 using Easel.Visuals;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The trigger card; the check box drives the button's IsEnabled, the style reacts to it.</summary>
 public sealed partial class TriggerCard : ThemedStackPanel

@@ -1,7 +1,7 @@
 using System.Windows.Forms;
 using Easel;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>Owns the requested palette mode and the five demo choices; forwards system-theme changes.</summary>
 public interface IThemeService : IDisposable
@@ -75,7 +75,7 @@ public sealed class ThemeService : IThemeService
             return;
         }
 
-        Demo.Views.GalleryTheme.UseCustom(null);
+        Gallery.Views.GalleryTheme.UseCustom(null);
         switch (index)
         {
             case 0:
@@ -126,7 +126,7 @@ public sealed class ThemeService : IThemeService
 
     private static void ApplyCustomTheme()
     {
-        Demo.Views.GalleryTheme.UseCustom(CustomTheme);
+        Gallery.Views.GalleryTheme.UseCustom(CustomTheme);
         Theme.ApplyPalette(ThemeMode.Dark, ThemePalette.FromResourceDictionary(CustomTheme));
     }
 }

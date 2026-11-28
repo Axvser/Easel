@@ -1,8 +1,8 @@
 <local:ThemedUserControl
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.Views.GroupBoxCard">
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.Views.GroupBoxCard">
 
   <GroupBox Width="320" Header="Settings">
     <StackPanel Spacing="6">

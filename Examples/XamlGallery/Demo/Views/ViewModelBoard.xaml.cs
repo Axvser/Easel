@@ -1,8 +1,8 @@
 using Easel;
 using Easel.Visuals.Controls;
-using Demo.ViewModels;
+using Gallery.ViewModels;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A XAML board bound to a generated view model and its generated commands.</summary>
 public sealed partial class ViewModelBoard : ThemedStackPanel

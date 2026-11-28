@@ -34,7 +34,7 @@
 - **`IsLayoutBoundary`**：边界内部尺寸变化只重排边界子树；边界自身尺寸必须由父级固定。Gallery 的 `PreviewScroll` 已启用。
 - **`TreeView.Reveal` 只在展开状态/可视行变化时 Rebuild**；Gallery 选中期间抑制 `SelectedItem` 回传，避免每页构建两次。进入页面由 66–497ms 降到多数 1–20ms。
 - **Shell splitter**：`ScrollContentPresenter` 的无界探针 100000 会让 TreeView 模板根在无界/有界之间来回测；`Grid.ArrangeOverride` 在尺寸差时重测子项；`DockPanel` measure/arrange 用不同剩余空间。修完后每帧 layout 23→~1ms、MeasureOverride 26k→~40；副屏 sash 帧间隔 46→16ms（右）/31ms（左，探针 sleep 占 ~15.6ms）。布局期间 ScrollViewer 滚动条失效不排第二帧。
-- **Gallery 昂贵页面**：旧卡销毁延后一帧、inspector 行按 editor kind 复用、共享视频宿主 `VideoMediaHost` + UI 线程空闲预热、视频首帧后置开播；scenario.video 290→9ms、player 88→21ms、defaults.controls 5019→23ms；全部卡片 warm ≤19ms。
+- **Gallery 昂贵页面**：旧卡销毁延后一帧、inspector 行按 editor kind 复用、视频页在首帧后由 MF Source Reader 后台解码；scenario.video 290→9ms、defaults.controls 5019→23ms；全部卡片 warm ≤19ms。
 - **密码插入符**：单行密码按固定 `PasswordCellWidth` 逐点绘制掩码，插入符/选区/命中都用同一 cell；不要用整串 `MeasureString`/`MeasureInkRight`，150% DPI 下会把 trailing bearing 算进前缀而差一格。
 - **RadioButton 再次点击取消**：`ActivateFromInput` 在已选中时写 `false`；同组互斥仍只在写 `true` 时清理。回归 `RadioButton_ActivationTogglesOffOnASecondClick`。
 - **播放器封面**：平放 `Border`，流动 `LinearGradientBrush` 只挂在 `BorderBrush`（不是内容背景）；33ms tick 直接改 `GradientStops[i].Offset` 与起止点再 `InvalidateVisual`；左栏与封面同宽 260。
@@ -42,7 +42,7 @@
 
 ### 构建与依赖
 
-- Gallery 的 MVVM 在 `Examples/XamlGallery/Demo/Mvvm/DemoMvvm.cs`，不引用 `VeloxDev.Core`/`VeloxDev.Core.Generator` 或任何 VeloxDev 包；Demo 只保留对 Easel 源码与生成器项目的内部引用。
+- Gallery 的 MVVM 在 `Examples/XamlGallery/Demo/Mvvm/DemoMvvm.cs`，不引用 `VeloxDev.Core`/`VeloxDev.Core.Generator` 或任何 VeloxDev 包；Gallery 只保留对 Easel 源码与生成器项目的内部引用。
 - Demo 的生成器 `ProjectReference` 只在 Debug 生效；Release 通过 Easel 传递的 `WinForms.Easel.Generator` 包解析，缺它 XAML 类会生成两份 `InitializeComponent`。
 - 非测试项目（Easel 四 TFM、Generator、Templates、Demo）Debug/Release 均以 `-warnaserror` 构建通过；`Directory.Build.props` 的 `NuGetAudit=false` 仅用于离线环境，不改变包解析。
 - **GC 分析**：`Src/Test/GcAnalysis` 独立控制台（不引用 Demo/单元测试/基准）；场景 `host-lifecycle`/`page-build`/`template-lifecycle`/`binding-lifecycle`/`theme-switch`/`list-window`。测量轮禁 tracker，泄漏轮用 WeakReference，强制全回收后存活即泄漏；输出 allocation median/min/max、Gen0/1/2、pause、retained 与 baseline 比较。命令与退出码见 README。

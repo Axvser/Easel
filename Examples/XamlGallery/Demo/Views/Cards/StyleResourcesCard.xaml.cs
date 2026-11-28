@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The resource-lookup card; the keyed style reads the palette from the ancestor dictionary.</summary>
 public sealed partial class StyleResourcesCard : ThemedStackPanel

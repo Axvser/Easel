@@ -1,8 +1,8 @@
 <local:ThemedStackPanel
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.Views.Cards.VisualPresenterCard"
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.Views.Cards.VisualPresenterCard"
     Spacing="12">
 
   <TextBlock Text="A VisualPresenter gives a lightweight ContainerVisual tree a slot in the control tree; the visuals have no windows and no layout pass of their own."

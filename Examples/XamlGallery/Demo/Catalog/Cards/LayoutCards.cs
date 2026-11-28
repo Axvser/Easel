@@ -1,6 +1,6 @@
-using Demo.Views;
+using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The Layout card group: each card is a XAML view built from the themed base types.</summary>
 internal static class LayoutCards

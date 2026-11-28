@@ -1,6 +1,6 @@
-using Demo.Views.Cards;
+using Gallery.Views.Cards;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>Full-page demos that combine several controls, bindings and visual effects in one scenario.</summary>
 internal static class ScenarioCards
@@ -14,7 +14,7 @@ internal static class ScenarioCards
                 "scenario.dashboard",
                 "Analytics dashboard",
                 "A full workbench page: gradient KPI tiles, a hand-drawn chart, progress goals and a live activity feed — all XAML, bound to a view model.",
-                "x:Class=\"Demo.Views.Cards.DashboardView\"",
+                "x:Class=\"Gallery.Views.Cards.DashboardView\"",
                 _ => new DashboardView()),
             Card(
                 "scenario.settings",
@@ -23,16 +23,10 @@ internal static class ScenarioCards
                 "<CheckBox IsChecked=\"{Binding Notifications, Mode=TwoWay}\" />",
                 _ => new SettingsView()),
             Card(
-                "scenario.player",
-                "Music player",
-                "A real audio player with three embedded tracks, a gradient-animated album card, a masked strip and transport/seek controls.",
-                "<Slider Value=\"{Binding Progress}\" ValueChanged=\"OnSeekChanged\" />",
-                _ => new PlayerView()),
-            Card(
                 "scenario.video",
                 "Video player",
-                "A real video surface hosted through NativeControlHost: an embedded H.264/AAC clip with transport, seek and time labels.",
-                "<NativeControlHost><ElementHost><MediaElement …",
+                "An in-tree Easel VideoView decoded by Media Foundation: an embedded H.264/AAC clip with transport, seek and time labels.",
+                "<controls:VideoView Width=\"480\" Height=\"270\" />",
                 _ => new VideoPlayerView()),
             Card(
                 "scenario.chat",

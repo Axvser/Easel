@@ -4,9 +4,9 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Easel;
-using Demo.Mvvm;
+using Gallery.Mvvm;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>One row shown by the data-bound controls in the gallery.</summary>
 public sealed class SampleRow

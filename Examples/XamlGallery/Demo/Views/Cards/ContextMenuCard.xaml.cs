@@ -1,7 +1,7 @@
 using System.Drawing;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The context-menu card; the detached menu is built here and opened at a surface point.</summary>
 public sealed partial class ContextMenuCard : ThemedStackPanel

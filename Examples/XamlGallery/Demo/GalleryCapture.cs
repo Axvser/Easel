@@ -3,10 +3,10 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
-using Demo.Views.Industrial;
+using Gallery.Views.Industrial;
 using Easel.Visuals;
 
-namespace Demo;
+namespace Gallery;
 
 // 开发用截图/启动选项：--capture 抓图后自行关闭，--smoke 显示一次后关闭，其余选项在窗口显示后应用。
 internal static class GalleryCapture

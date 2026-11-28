@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The control-chrome card; the demo rows are added from code.</summary>
 public sealed partial class ChromePropertiesCard : ThemedStackPanel

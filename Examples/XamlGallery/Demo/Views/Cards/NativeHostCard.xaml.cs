@@ -1,6 +1,6 @@
 using System.Windows.Forms;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>
 /// The code-behind native path: a configured WinForms <see cref="ListView"/> is assigned to

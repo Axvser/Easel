@@ -1,6 +1,6 @@
-﻿using Demo.Views;
+﻿using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The input card group, authored as visual XAML views.</summary>
 internal static class InputCards

@@ -1,7 +1,7 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using WinFormsTimer = System.Windows.Forms.Timer;
 
-namespace Demo.Views.Industrial;
+namespace Gallery.Views.Industrial;
 
 /// <summary>The production-line HMI page; the simulator advances the bound values on a timer.</summary>
 public sealed partial class ProductionLineView : ThemedDockPanel

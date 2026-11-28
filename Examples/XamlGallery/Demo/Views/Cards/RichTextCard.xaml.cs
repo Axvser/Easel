@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The RichTextBox card; its text, selection and initial bold run are set after initialization.</summary>
 public sealed partial class RichTextCard : ThemedStackPanel

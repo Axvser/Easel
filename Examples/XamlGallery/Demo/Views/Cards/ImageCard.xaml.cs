@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The Image card; the bitmap is drawn here and assigned after initialization.</summary>
 public sealed partial class ImageCard : ThemedStackPanel

@@ -1,6 +1,6 @@
 using Easel;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>Drives a live <see cref="Rotate3DTransform"/> from the three sliders.</summary>
 public sealed partial class Showcase3DView : ThemedStackPanel

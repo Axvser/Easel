@@ -1,4 +1,4 @@
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The transition card: Start disables the surface so the style's trigger runs its enter actions.</summary>
 public sealed partial class AnimationTransitionCard : ThemedStackPanel

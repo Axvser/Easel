@@ -1,4 +1,4 @@
-namespace Demo;
+namespace Gallery;
 
 /// <summary>Pairs the catalog metadata with the visual factory; the factory stays a view concern.</summary>
 internal sealed class GalleryCardCatalog

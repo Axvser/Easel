@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The UniformGrid card.</summary>
 public sealed partial class UniformGridCard : ThemedUserControl

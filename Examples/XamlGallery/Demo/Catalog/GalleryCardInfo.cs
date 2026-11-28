@@ -1,4 +1,4 @@
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The metadata a catalog row needs; it carries no visual factory so a view model can hold it.</summary>
 internal sealed class GalleryCardInfo

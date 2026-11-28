@@ -1,7 +1,7 @@
 using System.Drawing;
 using Easel;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>Seeds the palette keys and the shared gradient brushes every XAML demo view resolves.</summary>
 /// <remarks>

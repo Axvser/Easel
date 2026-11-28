@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The TabControl card; the item list is filled after initialization and the visible page synced.</summary>
 public sealed partial class TabControlCard : ThemedUserControl

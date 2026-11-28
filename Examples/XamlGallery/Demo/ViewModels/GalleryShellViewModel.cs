@@ -1,6 +1,6 @@
-using Demo.Mvvm;
+using Gallery.Mvvm;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The gallery shell state: filter text, visible sections and groups, selected card and derived chrome text.</summary>
 /// <remarks>

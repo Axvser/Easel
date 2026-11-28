@@ -1,10 +1,10 @@
 using System.Drawing;
 using System.Windows.Forms;
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using Easel.Visuals;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A custom <see cref="VirtualizingStackPanel"/> that windows a million-row log.</summary>
 /// <remarks>

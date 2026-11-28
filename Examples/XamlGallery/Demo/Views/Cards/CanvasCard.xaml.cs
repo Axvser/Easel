@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The Canvas card with absolute placement.</summary>
 public sealed partial class CanvasCard : ThemedUserControl

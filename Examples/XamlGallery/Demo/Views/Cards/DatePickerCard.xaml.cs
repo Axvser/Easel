@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A date field whose calendar opens in the overlay.</summary>
 public sealed partial class DatePickerCard : ThemedStackPanel

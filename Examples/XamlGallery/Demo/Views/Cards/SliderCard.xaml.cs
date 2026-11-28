@@ -1,7 +1,7 @@
 using Easel;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The slider card; the readout is bound to the slider in code-behind.</summary>
 public sealed partial class SliderCard : ThemedStackPanel

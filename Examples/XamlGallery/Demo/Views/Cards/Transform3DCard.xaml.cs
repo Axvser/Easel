@@ -1,6 +1,6 @@
 using Easel;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The 3D-transform card; the sliders rebuild the live card's perspective transform.</summary>
 public sealed partial class Transform3DCard : ThemedStackPanel

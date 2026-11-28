@@ -1,6 +1,6 @@
-using Demo.Views.Cards;
+using Gallery.Views.Cards;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The Graphics group: vector shapes, hosted visual trees, gradients, composition and 3D transforms.</summary>
 internal static class GraphicsCards

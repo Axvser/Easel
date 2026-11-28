@@ -1,8 +1,8 @@
 <local:ThemedUserControl
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.Views.CanvasCard">
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.Views.CanvasCard">
 
   <local:ThemedUserControl.Resources>
     <Style x:Key="Tile" TargetType="Border">

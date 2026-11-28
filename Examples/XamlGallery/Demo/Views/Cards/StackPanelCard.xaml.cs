@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The horizontal StackPanel card.</summary>
 public sealed partial class StackPanelCard : ThemedStackPanel

@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Globalization;
-using Demo.Mvvm;
+using Gallery.Mvvm;
 using XamlBrush = Easel.Brush;
 
-namespace Demo.ViewModels;
+namespace Gallery.ViewModels;
 
 /// <summary>One row of the windowed log shown by the <c>VirtualizingStackPanel</c> card.</summary>
 /// <remarks>

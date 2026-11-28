@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A ComboBox whose items are added from code; the drop-down itself is markup.</summary>
 public sealed partial class ComboBoxCard : ThemedStackPanel

@@ -1,6 +1,6 @@
 using System.Drawing;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The opacity-and-clip card; the clip rectangle is assigned because it has no XAML literal.</summary>
 public sealed partial class OpacityClipCard : ThemedStackPanel

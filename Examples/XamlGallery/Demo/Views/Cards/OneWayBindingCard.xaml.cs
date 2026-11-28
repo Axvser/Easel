@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A one-way path binding that follows a numeric source property.</summary>
 public sealed partial class OneWayBindingCard : ThemedStackPanel

@@ -5,7 +5,7 @@ using System.Windows.Forms;
 using Easel.Visuals.Controls;
 using DataGrid = Easel.Visuals.Controls.DataGrid;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>Two grids that move the same row objects between their collections, and accept file drops.</summary>
 public sealed partial class DragBoardCard : ThemedStackPanel

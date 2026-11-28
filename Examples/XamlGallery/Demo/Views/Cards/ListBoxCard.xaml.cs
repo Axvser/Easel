@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A ListBox whose rows come from the shared model.</summary>
 public sealed partial class ListBoxCard : ThemedStackPanel

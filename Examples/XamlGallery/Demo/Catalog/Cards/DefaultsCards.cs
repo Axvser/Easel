@@ -1,6 +1,6 @@
-using Demo.Views;
+using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The opening card: the implicit fallback appearance, authored in visual XAML.</summary>
 internal static class DefaultsCards
@@ -13,7 +13,7 @@ internal static class DefaultsCards
             "Basics",
             "Default controls",
             "The implicit fallback style, authored as visual XAML: no control below sets a style, background or foreground.",
-            "x:Class=\"Demo.Views.DefaultsView\"",
+            "x:Class=\"Gallery.Views.DefaultsView\"",
             _ => new DefaultsView(model)),
     ];
 

@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The password TextBox card.</summary>
 public sealed partial class PasswordBoxCard : ThemedStackPanel

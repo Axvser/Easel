@@ -1,6 +1,6 @@
 using Easel;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A binding whose value passes through a converter before it reaches the target.</summary>
 public sealed partial class ConverterCard : ThemedStackPanel

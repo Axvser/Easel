@@ -2,7 +2,7 @@ using Easel;
 using Easel.Visuals;
 using XamlBrush = Easel.Brush;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The element-transition card: hovering the border changes Background and CornerRadius through its Transitions.</summary>
 public sealed partial class TransitionsCard : ThemedStackPanel

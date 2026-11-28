@@ -1,6 +1,6 @@
 ﻿using Easel.Visuals;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The gallery window; the session and its shell are declared in XAML.</summary>
 public sealed partial class MainForm : Window

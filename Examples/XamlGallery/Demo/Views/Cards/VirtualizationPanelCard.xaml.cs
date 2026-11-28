@@ -1,7 +1,7 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The gallery card for the <see cref="VirtualizingStackPanel"/> base, driven by a million-row log.</summary>
 public sealed partial class VirtualizationPanelCard : ThemedStackPanel

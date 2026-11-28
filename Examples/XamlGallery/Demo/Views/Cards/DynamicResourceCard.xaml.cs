@@ -1,7 +1,7 @@
 using System.Drawing;
 using Easel;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The dynamic-resource card: a local key update reaches DynamicResource but not StaticResource.</summary>
 public sealed partial class DynamicResourceCard : ThemedStackPanel

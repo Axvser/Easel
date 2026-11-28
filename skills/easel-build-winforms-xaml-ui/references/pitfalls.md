@@ -167,8 +167,8 @@ When a change fails visually, use the gallery's deterministic path: `RenderTo` f
 `ProcessPointerDown/Move/Up` for gestures, and the capture switches:
 
 ```bash
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --entry scenario.dashboard --capture ./captures
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --capture ./captures --all --dump
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --entry scenario.dashboard --capture ./captures
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --capture ./captures --all --dump
 ```
 
 `--dump` writes the visual tree with bounds/colors, which quickly distinguishes "not laid out" from "not

@@ -1,7 +1,7 @@
 ﻿<ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    x:Class="Demo.Themes.MidnightTheme">
+    x:Class="Gallery.Themes.MidnightTheme">
 
   <!-- A custom theme, authored the same way as a WPF ResourceDictionary. The gallery owns it; Easel's
        built-in palettes (Dark+/Light+/HighContrast) live in the library's Themes folder. -->

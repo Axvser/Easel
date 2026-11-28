@@ -5,17 +5,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <!-- The media pages use WPF MediaPlayer/MediaElement; the Easel XAML files are AdditionalFiles, not WPF
-         Page items, so the WPF default XAML items are disabled. -->
-    <UseWPF>true</UseWPF>
-    <EnableDefaultPageItems>false</EnableDefaultPageItems>
-    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <RootNamespace>Demo</RootNamespace>
+    <RootNamespace>Gallery</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Assets\Media\*.mp3" />
     <EmbeddedResource Include="Assets\Media\*.mp4" />
   </ItemGroup>
 

@@ -1,8 +1,8 @@
 <local:ThemedWrapPanel
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.Views.WrapPanelCard"
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.Views.WrapPanelCard"
     Width="300"
     ItemWidth="70"
     ItemHeight="32"

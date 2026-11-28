@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The explicit-style card; the keyed style is assigned in XAML.</summary>
 public sealed partial class ExplicitStyleCard : ThemedStackPanel

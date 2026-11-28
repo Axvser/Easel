@@ -6,7 +6,7 @@ using Easel;
 using Easel.Visuals;
 using VC = Easel.Visuals.Controls;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>Builds an editor row for each editable dependency property of the selected visual element.</summary>
 internal sealed class GalleryVisualInspector

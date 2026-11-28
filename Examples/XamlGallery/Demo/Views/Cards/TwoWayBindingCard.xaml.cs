@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>An editor that writes its value back to the source, with a mirror of the same property.</summary>
 public sealed partial class TwoWayBindingCard : ThemedStackPanel

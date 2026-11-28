@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Windows.Forms;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>
 /// A native <see cref="PropertyGrid"/> editing a plain CLR settings object, with a visual summary and visual

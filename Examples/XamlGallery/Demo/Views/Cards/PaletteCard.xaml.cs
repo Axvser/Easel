@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The palette card; every swatch reads a key from the themed base dictionary.</summary>
 public sealed partial class PaletteCard : ThemedStackPanel

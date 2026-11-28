@@ -2,7 +2,7 @@ using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>
 /// An order-entry workspace made of live WinForms controls: a <see cref="DataGridView"/> over an editable

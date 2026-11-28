@@ -1,8 +1,8 @@
 <local:ThemedStackPanel
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.Views.ResourceShowcase"
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.Views.ResourceShowcase"
     Width="250"
     Spacing="10">
 

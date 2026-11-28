@@ -1,4 +1,4 @@
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The brush card: structural gradient interpolation next to the composed cross-fade fallback.</summary>
 public sealed partial class AnimationBrushCard : ThemedStackPanel

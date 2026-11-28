@@ -1,9 +1,9 @@
 <local:ThemedDockPanel
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    xmlns:vm="clr-namespace:Demo.ViewModels"
-    x:Class="Demo.Views.Cards.SettingsView"
+    xmlns:local="clr-namespace:Gallery.Views"
+    xmlns:vm="clr-namespace:Gallery.ViewModels"
+    x:Class="Gallery.Views.Cards.SettingsView"
     x:DataType="vm:SettingsViewModel"
     x:CompileBindings="True"
     Background="{StaticResource Surface}"

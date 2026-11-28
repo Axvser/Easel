@@ -1,7 +1,7 @@
 using Easel.Visuals;
 using Easel.Visuals.Dialogs;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The dialog card; each button opens a modal in-surface dialog on the hosting surface.</summary>
 public sealed partial class DialogCard : ThemedStackPanel

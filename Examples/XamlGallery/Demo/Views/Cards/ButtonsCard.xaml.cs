@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The button and repeat-button card; only the click counters are wired here.</summary>
 public sealed partial class ButtonsCard : ThemedStackPanel

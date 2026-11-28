@@ -1,6 +1,6 @@
-using Demo.Views.Industrial;
+using Gallery.Views.Industrial;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The industrial/HMI pages that lead the scenario section.</summary>
 internal static class IndustrialScenarioCards
@@ -14,7 +14,7 @@ internal static class IndustrialScenarioCards
                 "scenario.production-line",
                 "Production line",
                 "A line overview for the shop floor: OEE ring, station states, throughput trend and an alarm feed, all driven by a live simulator.",
-                "x:Class=\"Demo.Views.Industrial.ProductionLineView\"",
+                "x:Class=\"Gallery.Views.Industrial.ProductionLineView\"",
                 _ => new ProductionLineView()),
             Card(
                 "scenario.process-flow",

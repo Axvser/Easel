@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using Demo.Mvvm;
+using Gallery.Mvvm;
 
-namespace Demo.ViewModels;
+namespace Gallery.ViewModels;
 
 /// <summary>The dashboard page state: refresh command, conversion gauge and the live status line.</summary>
 public sealed class DashboardViewModel : ObservableObject
@@ -113,97 +113,6 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void Save()
         => Status = $"Saved · notifications {(Notifications == true ? "on" : "off")} · auto-save {(AutoSave ? "on" : "off")} · volume {Volume:F0}% · {DisplayName}";
-}
-
-/// <summary>The music page state: transport toggle, progress and the selected track.</summary>
-public sealed class PlayerViewModel : ObservableObject
-{
-    private bool _isPlaying;
-    private string _playLabel = "Play";
-    private double _progress;
-    private string _trackTitle = "Aurora Drift";
-    private string _artist = "Easel Sound System";
-    private string? _selectedTrack;
-
-    /// <summary>Creates the page state and selects the first track.</summary>
-    public PlayerViewModel()
-    {
-        TogglePlaybackCommand = new RelayCommand(_ => TogglePlayback());
-        SelectedTrack = Tracks[0];
-    }
-
-    /// <summary>Whether the player is running.</summary>
-    public bool IsPlaying
-    {
-        get => _isPlaying;
-        set => SetProperty(ref _isPlaying, value);
-    }
-
-    /// <summary>The transport button label.</summary>
-    public string PlayLabel
-    {
-        get => _playLabel;
-        set => SetProperty(ref _playLabel, value);
-    }
-
-    /// <summary>The playback progress in percent.</summary>
-    public double Progress
-    {
-        get => _progress;
-        set => SetProperty(ref _progress, value);
-    }
-
-    /// <summary>The current track title.</summary>
-    public string TrackTitle
-    {
-        get => _trackTitle;
-        set => SetProperty(ref _trackTitle, value);
-    }
-
-    /// <summary>The current artist.</summary>
-    public string Artist
-    {
-        get => _artist;
-        set => SetProperty(ref _artist, value);
-    }
-
-    /// <summary>The selected playlist row.</summary>
-    public string? SelectedTrack
-    {
-        get => _selectedTrack;
-        set
-        {
-            if (SetProperty(ref _selectedTrack, value))
-            {
-                OnSelectedTrackChanged(value);
-            }
-        }
-    }
-
-    /// <summary>Starts or pauses playback.</summary>
-    public RelayCommand TogglePlaybackCommand { get; }
-
-    /// <summary>The playlist shown by the page.</summary>
-    public ObservableCollection<string> Tracks { get; } =
-    [
-        "Aurora Drift",
-        "Perspective",
-        "Gradient Bloom",
-    ];
-
-    private void TogglePlayback()
-    {
-        IsPlaying = !IsPlaying;
-        PlayLabel = IsPlaying ? "Pause" : "Play";
-    }
-
-    private void OnSelectedTrackChanged(string? newValue)
-    {
-        if (newValue is not null)
-        {
-            TrackTitle = newValue;
-        }
-    }
 }
 
 /// <summary>One chat bubble.</summary>

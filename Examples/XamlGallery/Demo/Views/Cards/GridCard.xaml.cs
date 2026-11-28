@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The Grid card with star and auto tracks.</summary>
 public sealed partial class GridCard : ThemedGrid

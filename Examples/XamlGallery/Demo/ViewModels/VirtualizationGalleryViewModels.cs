@@ -1,8 +1,8 @@
 using System.Globalization;
-using Demo.Mvvm;
+using Gallery.Mvvm;
 using XamlBrush = Easel.Brush;
 
-namespace Demo.ViewModels;
+namespace Gallery.ViewModels;
 
 /// <summary>One tile in the <c>VirtualizingWrapPanel</c> gallery card.</summary>
 public sealed class WrapTile

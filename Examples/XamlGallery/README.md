@@ -23,37 +23,37 @@ The window is a three-pane workbench:
 - **Properties** (right): the editable dependency properties of the view root, discovered by reflection;
   strings, numbers, booleans, enums and colours are editable.
 
-The header title is **Modern WinForms Gallery**; the native window title stays `Easel Demos`. The theme
+The header title is **Modern WinForms Gallery**; the native window title stays `Easel Gallery`. The theme
 selector is a `ComboBox` with **Dark+ / Light+ / High contrast / Follow system**. *Follow system* listens
 to the Windows app theme (and high contrast) through `ThemeMode.System` and rebuilds the shell live.
 
 ## Run
 
 ```bash
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj
 ```
 
 Useful switches:
 
 ```bash
 # open and close the window without interaction
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --smoke
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --smoke
 
 # open one entry, a group, a section, or a starting palette (Dark+, Light+, high contrast, follow system)
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --entry scenario.production-line
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --group Industrial --light
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --group Scenarios
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --group Graphics --contrast
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --system
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --entry scenario.production-line
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --group Industrial --light
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --group Scenarios
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --group Graphics --contrast
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --system
 
 # scroll the preview by pixels
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --entry scenario.chat --scroll 200
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --entry scenario.chat --scroll 200
 
 # capture one card to a PNG and dump the visual tree
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --capture ./captures --entry graphics.gradients --dump
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --capture ./captures --entry graphics.gradients --dump
 
 # capture every card
-dotnet run --project Examples/XamlGallery/Demo/Demo.csproj -- --capture ./captures --all
+dotnet run --project Examples/XamlGallery/Demo/Gallery.csproj -- --capture ./captures --all
 ```
 
 `--capture` places the window on the first non-primary screen when one exists, selects each target in
@@ -112,8 +112,7 @@ shape geometry (`Path`, `Polyline`, `Polygon`, `Line`) is computed in the view m
 | --- | --- |
 | Analytics dashboard | Gradient KPI tiles, a chart drawn with `Polyline`/`Polygon`/`Line`, progress goals, an activity feed, a refresh `[VeloxCommand]`. |
 | Settings page | Two-way bound `CheckBox`/`Slider`/`TextBox`/`ComboBox`, radio rows, and a save command that reports the snapshot. |
-| Music player | Three real embedded MP3 tracks through WPF `MediaPlayer`, a 3D-tilted album card, a masked strip and transport/seek controls. |
-| Video player | A real embedded H.264/AAC clip in a WPF `MediaElement`, hosted in the single `NativeControlHost` island with transport, seek and time labels. |
+| Video player | An embedded H.264/AAC clip decoded by Media Foundation and painted by the in-tree `VideoView` control, with transport, seek and time labels. |
 | Chat | An `ItemsControl` with a message-bubble `DataTemplate`, a two-way composer and a send command. |
 
 ### Scenarios · Visual studies
@@ -204,7 +203,7 @@ not a Gallery demonstration; it stays in the runtime and the skill notes.
   structural gradient→gradient and the cross-fade fallback), and a `Transform3D` endpoint. The cards run on
   Easel's own animation engine; nothing has to be registered or injected.
 - **MVVM + XAML** — the shell is XAML bound to `GalleryShellViewModel`; scenario pages are XAML bound to
-  `DashboardViewModel`, `SettingsViewModel`, `PlayerViewModel` and `ChatViewModel`. Card roots derive from
+  `DashboardViewModel`, `SettingsViewModel` and `ChatViewModel`. Card roots derive from
   `ThemedStackPanel`/`ThemedGrid`/`ThemedDockPanel`/`ThemedBorder`, which seed the palette and gradient
   resource keys before `InitializeComponent`.
 
@@ -247,10 +246,10 @@ not a Gallery demonstration; it stays in the runtime and the skill notes.
 - `OpacityMaskMode` selects `Alpha` (default; the brush alpha) or `Luminance` (premultiplied white/black
   luminance), both demonstrated in the Gradient studio card.
 - One `GalleryModel` is shared by the data and binding cards.
-- The music and video pages are real media: the three MP3 tracks and the 12-second H.264/AAC clip are
-  embedded resources under `Demo/Assets/Media/`, extracted to a temp folder on first use. Audio uses WPF
-  `MediaPlayer`; video uses a WPF `MediaElement` inside the single `NativeControlHost` island (the demo
-  opts into WPF; the Easel runtime itself does not).
+- The video page is real media: the 12-second H.264/AAC clip is an embedded resource under
+  `Demo/Assets/Media/`, extracted to a temp folder on first use. The in-tree `VideoView` uses Media Foundation's
+  Source Reader to decode H.264 to RGB32 frames and AAC to PCM played through WinMM `waveOut`; the project has
+  no WPF, EVR or extra package.
 - Theme selection is Dark+ / Light+ / High contrast / Follow system; a switch rebuilds the visual root so
   every view reads the new theme resources and `Theme.Current` values.
 

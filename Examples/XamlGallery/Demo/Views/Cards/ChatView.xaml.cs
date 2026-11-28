@@ -1,6 +1,6 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The chat page; the bubbles come from an item template and the composer is a two-way binding.</summary>
 public sealed partial class ChatView : ThemedDockPanel

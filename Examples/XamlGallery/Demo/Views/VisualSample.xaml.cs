@@ -1,4 +1,4 @@
-﻿namespace Demo.Views;
+﻿namespace Gallery.Views;
 
 /// <summary>A visual-backend view declared with unprefixed visual XAML.</summary>
 public sealed partial class VisualSample : ThemedStackPanel

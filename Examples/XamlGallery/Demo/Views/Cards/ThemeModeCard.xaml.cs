@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The theme-mode card; the button cycles the injected palette service.</summary>
 internal sealed partial class ThemeModeCard : ThemedStackPanel

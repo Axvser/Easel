@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A native TextBox bound two-way to <see cref="Note"/>; the visual preview shows the same source.</summary>
 public sealed partial class NativeBindingCard : ThemedStackPanel, INotifyPropertyChanged

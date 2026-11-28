@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using Demo.Mvvm;
+using Gallery.Mvvm;
 
-namespace Demo.ViewModels;
+namespace Gallery.ViewModels;
 
 /// <summary>One row of the MVVM card's task list.</summary>
 public sealed class TaskBoardItem

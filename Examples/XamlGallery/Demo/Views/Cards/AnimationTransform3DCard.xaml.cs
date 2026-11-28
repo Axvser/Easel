@@ -1,4 +1,4 @@
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The 3D animation card: a Transform3D endpoint animates the perspective tilt.</summary>
 public sealed partial class AnimationTransform3DCard : ThemedStackPanel

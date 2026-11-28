@@ -1,4 +1,4 @@
-﻿namespace Demo;
+﻿namespace Gallery;
 
 /// <summary>Concatenates the per-group card lists into the catalog order the shell walks.</summary>
 internal static class CardCatalog

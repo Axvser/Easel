@@ -2,7 +2,7 @@ using System.Windows.Forms;
 using Easel;
 using Easel.Visuals;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>Application resources, startup configuration and entry point.</summary>
 public sealed partial class App : ResourceDictionary

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using Easel.Visuals;
 using VC = Easel.Visuals.Controls;
 
@@ -338,7 +338,7 @@ public sealed class VirtualizingPanelScenarioTests
         var source = Enumerable.Range(0, 1_000).Select(static index => new VirtualLogRow(index)).ToList();
         using var surface = new VisualHost { Size = new Size(440, 284), DpiScaleOverride = 1f };
         using var viewer = new VC.ScrollViewer { Width = ViewportWidth, Height = ViewportHeight };
-        using var panel = new Demo.Views.VirtualLogPanel { ItemExtent = Extent, ItemsSource = source };
+        using var panel = new Gallery.Views.VirtualLogPanel { ItemExtent = Extent, ItemsSource = source };
         viewer.Content = panel;
         surface.Root = viewer;
         Layout(surface, 440, 284);

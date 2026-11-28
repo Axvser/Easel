@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The typography card; sizes and weights are XAML attributes.</summary>
 public sealed partial class TypographyCard : ThemedStackPanel

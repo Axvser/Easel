@@ -1,6 +1,6 @@
-using Demo.Views;
+using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The binding cards, each authored as a XAML view bound to the shared model.</summary>
 internal static class BindingCards

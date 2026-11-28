@@ -1,4 +1,4 @@
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The VisualPresenter card: the ContainerVisual tree and its rectangles are authored in XAML.</summary>
 public sealed partial class VisualPresenterCard : ThemedStackPanel

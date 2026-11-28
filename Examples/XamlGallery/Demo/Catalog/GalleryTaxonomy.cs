@@ -1,4 +1,4 @@
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The catalog's three-level order: section, then group, then card.</summary>
 /// <remarks>

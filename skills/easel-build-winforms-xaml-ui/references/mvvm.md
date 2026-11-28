@@ -3,7 +3,7 @@
 Easel has no MVVM framework of its own. It provides:
 `DataContext` inheritance, `{Binding}` / `{TemplateBinding}`, `ICommand` on buttons, dependency properties, and
 the `[XamlProperty]` / `[XamlAttachedProperty]` generators. Write view models by hand; the gallery's
-`Examples/XamlGallery/Demo/Mvvm/DemoMvvm.cs` is a minimal `ObservableObject` / `RelayCommand` implementation
+`Examples/XamlGallery/Demo/Mvvm/GalleryMvvm.cs` is a minimal `ObservableObject` / `RelayCommand` implementation
 with no framework package.
 
 ## DataContext
@@ -61,10 +61,10 @@ data-context path into direct property access:
 ## Bindable view models
 
 A hand-written view model must implement `INotifyPropertyChanged`; a view can also bind an `IObservable`
-through `element.Bind(dp, observable)`. The gallery's `Demo.Mvvm` base keeps this small:
+through `element.Bind(dp, observable)`. The gallery's `Gallery.Mvvm` base keeps this small:
 
 ```csharp
-using Demo.Mvvm;
+using Gallery.Mvvm;
 
 public sealed class SettingsViewModel : ObservableObject
 {

@@ -2,7 +2,7 @@ using Easel;
 using Easel.Visuals;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A card whose colours, styles, trigger and template all come from XAML resources.</summary>
 public sealed partial class ResourceShowcase : ThemedStackPanel

@@ -1,7 +1,7 @@
 using Easel;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The default-controls card declared in visual XAML; only the data-bound parts are filled here.</summary>
 public sealed partial class DefaultsView : ThemedStackPanel

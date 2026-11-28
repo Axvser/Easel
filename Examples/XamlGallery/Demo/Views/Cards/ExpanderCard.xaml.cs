@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The Expander card.</summary>
 public sealed partial class ExpanderCard : ThemedUserControl

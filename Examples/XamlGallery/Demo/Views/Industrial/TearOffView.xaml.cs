@@ -1,12 +1,12 @@
 using System.Drawing;
 using System.Windows.Forms;
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using Easel.Visuals;
 using XamlBrush = Easel.Brush;
 using XamlVisibility = Easel.Controls.Visibility;
 using WinFormsTimer = System.Windows.Forms.Timer;
 
-namespace Demo.Views.Industrial;
+namespace Gallery.Views.Industrial;
 
 /// <summary>A line-status panel that moves the same visual subtree between the page and its own window.</summary>
 /// <remarks>

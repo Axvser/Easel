@@ -1,6 +1,6 @@
 using Easel.Visuals;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>One demo entry: metadata, its usage snippet and the XAML view factory that builds it.</summary>
 /// <remarks>A card factory only constructs a view; every visual inside that view is authored in XAML.</remarks>

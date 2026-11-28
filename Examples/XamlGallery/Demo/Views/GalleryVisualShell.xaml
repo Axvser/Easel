@@ -1,8 +1,8 @@
 <local:ThemedDockPanel
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.GalleryVisualShell"
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.GalleryVisualShell"
     Background="{StaticResource Window}"
     LastChildFill="True">
 
@@ -11,7 +11,7 @@
 
   <VisualTitleBar x:Name="CaptionBar"
                   DockPanel.Dock="Top"
-                  Title="Easel Demos"
+                  Title="Easel Gallery"
                   Height="32">
     <VisualTitleBar.Icon>
       <Border Width="16" Height="16" CornerRadius="4" Background="{StaticResource Accent}" />

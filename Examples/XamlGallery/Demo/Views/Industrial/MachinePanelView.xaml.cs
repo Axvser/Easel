@@ -1,7 +1,7 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using WinFormsTimer = System.Windows.Forms.Timer;
 
-namespace Demo.Views.Industrial;
+namespace Gallery.Views.Industrial;
 
 /// <summary>The CNC operator panel; the simulator moves the axes and spindle values.</summary>
 public sealed partial class MachinePanelView : ThemedDockPanel

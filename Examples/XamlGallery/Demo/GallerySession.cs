@@ -1,11 +1,11 @@
 using System.Drawing;
 using System.Windows.Forms;
-using Demo.Services;
-using Demo.Views;
+using Gallery.Controls;
+using Gallery.Views;
 using Easel;
 using Easel.Visuals;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>
 /// The gallery's composition root and window lifecycle. It owns the sample data, palette, catalog and shell state,
@@ -13,7 +13,6 @@ namespace Demo;
 /// </summary>
 internal sealed class GallerySession : IDisposable
 {
-    private static int _mediaWarmupStarted;
     private GalleryVisualShell? _shell;
     private Window? _window;
     private bool _disposed;
@@ -122,7 +121,7 @@ internal sealed class GallerySession : IDisposable
             window.Disposed -= OnWindowDisposed;
         }
 
-        VideoMediaHost.Shutdown();
+        VideoView.ShutdownRuntime();
         Theme.Dispose();
         ViewModel.Dispose();
     }
@@ -141,20 +140,8 @@ internal sealed class GallerySession : IDisposable
             form.Shown -= OnWindowShown;
         }
 
-        WarmUpMediaStack();
         _shell?.Surface?.InvalidateSurface();
     }
 
     private void OnWindowDisposed(object? sender, EventArgs e) => Dispose();
-
-    // WPF 媒体与互操作初始化是 UI 线程上的开销；窗口画出后在空闲时预热共享视频宿主，换页不再付这笔钱。
-    private void WarmUpMediaStack()
-    {
-        if (Interlocked.Exchange(ref _mediaWarmupStarted, 1) != 0)
-        {
-            return;
-        }
-
-        _shell?.Surface?.Post(VideoMediaHost.Prewarm);
-    }
 }

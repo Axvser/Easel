@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Drawing;
-using Demo.Mvvm;
+using Gallery.Mvvm;
 using Easel;
 using XamlBrush = Easel.Brush;
 
-namespace Demo.ViewModels;
+namespace Gallery.ViewModels;
 
 /// <summary>Builds the SVG path data used by the industrial pages' arc gauges and tick rings.</summary>
 /// <remarks>

@@ -1,6 +1,6 @@
-using Demo.Views;
+using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The visual-XAML card group.</summary>
 internal static class VisualsCards
@@ -13,7 +13,7 @@ internal static class VisualsCards
             "Visuals",
             "Visual XAML",
             "A generated view on the visual runtime with a click handler wired in XAML.",
-            "x:Class=\"Demo.Views.VisualSample\"",
+            "x:Class=\"Gallery.Views.VisualSample\"",
             _ => new VisualSample()),
     ];
 

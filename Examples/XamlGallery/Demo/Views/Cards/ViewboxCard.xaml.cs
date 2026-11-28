@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The Viewbox card that scales one fixed-size child.</summary>
 public sealed partial class ViewboxCard : ThemedUserControl

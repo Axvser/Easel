@@ -1,11 +1,11 @@
 using System.Drawing;
 using Easel;
 using Easel.Visuals;
-using Demo.Views;
+using Gallery.Views;
 using VC = Easel.Visuals.Controls;
 using XamlVisibility = Easel.Controls.Visibility;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The three-pane demo workbench: catalog, preview and dependency-property inspector.</summary>
 /// <remarks>
@@ -218,7 +218,7 @@ internal sealed partial class GalleryVisualShell : ThemedDockPanel
         // captured Theme.Current colours at construction needs a new instance.
         if (_vm.SelectedCard is not null
             && PreviewHost.Content is VisualElement current
-            && current is Demo.Views.DynamicResourceCard or Demo.Views.Cards.CompositionLabView)
+            && current is Gallery.Views.DynamicResourceCard or Gallery.Views.Cards.CompositionLabView)
         {
             var next = IsolatePreviewDataContext(_catalog.Find(_vm.SelectedCard.Id)?.Create(_model));
             PreviewHost.Content = next;

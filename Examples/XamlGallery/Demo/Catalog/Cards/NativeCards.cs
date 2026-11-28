@@ -1,6 +1,6 @@
-﻿using Demo.Views;
+﻿using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The dedicated native WinForms group: real controls hosted in the visual layout, and visual content inside native containers.</summary>
 internal static class NativeCards

@@ -1,8 +1,8 @@
 <local:ThemedUserControl
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:Demo.Views"
-    x:Class="Demo.Views.ViewboxCard">
+    xmlns:local="clr-namespace:Gallery.Views"
+    x:Class="Gallery.Views.ViewboxCard">
 
   <Viewbox Width="260" Height="120">
     <Border Width="400"

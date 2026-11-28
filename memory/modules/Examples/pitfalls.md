@@ -20,4 +20,4 @@
 - `VirtualizingStackPanel` 的 `ItemExtent` 是固定步长，不支持逐行可变高度；`VirtualizingWrapPanel`/`VirtualizingUniformGrid` 的列数/行数随可用宽变化，窗口要按行带重新算，不能缓存旧列数。锚点：三个布局类与对应 tests。
 - `VisualElement.Resources` 的索引器只查自己的字典，不查合并字典；主题键（如 `Raised`）要从 `Theme.Current` 或元素属性取，自定义键（如 `SignalWash`）才放本地。锚点：`Src/Easel/ResourceDictionary.cs` 的索引器、`TearOffView.UpdateDockHint`。
 - 150% DPI 下 Gallery 预览的默认三栏宽度装不下 540 DIP 卡片，截图会裁掉右侧；验证整页用 `--preview-only`，不要据普通截图判断控件尺寸。
-- 视频页不要每次新建 `ElementHost`：一个 `ElementHost` 在页面上渲染后销毁会留下一个 WPF 共享内存 Section（实测约 1/次），并重复支付 WPF 互操作初始化。锚点：`Src/Easel/Visuals/VisualHost.cs` 的 `PlaceNative`。
+- 视频页用 in-tree MF Source Reader 解 RGB32、GDI+ 画帧，不要回到每页新建 `ElementHost`+`MediaElement`：后者渲染后销毁会漏一个 WPF 共享内存 Section（约 1/次）并把 WPF 互操作栈留在进程里。也不要改用 MFPlay 的视频窗口：本机 .NET 下 EVR 渲染会崩，音频-only 才正常。锚点：`Examples/XamlGallery/Demo/Views/Cards/VideoPlayerView.xaml.cs`。

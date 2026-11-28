@@ -1,6 +1,6 @@
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The popup card; the body is a XAML view, the popup is hosted by the surface overlay.</summary>
 public sealed partial class PopupCard : ThemedStackPanel

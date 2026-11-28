@@ -1,7 +1,7 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using WinFormsTimer = System.Windows.Forms.Timer;
 
-namespace Demo.Views.Industrial;
+namespace Gallery.Views.Industrial;
 
 /// <summary>The batch process mimic; the simulator moves levels, flow dots and reactor values.</summary>
 public sealed partial class ProcessFlowView : ThemedDockPanel

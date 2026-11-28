@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
-namespace Demo.Mvvm;
+namespace Gallery.Mvvm;
 
 /// <summary>Minimal notifying base for the demo view models; the gallery has no MVVM framework dependency.</summary>
 public abstract class ObservableObject : INotifyPropertyChanged

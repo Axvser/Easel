@@ -1,6 +1,6 @@
 using System.Windows.Forms;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>
 /// A native <c>GroupBox</c> whose display rectangle hosts an Easel subtree: ProgressBars, text and a visual

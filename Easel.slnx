@@ -16,6 +16,7 @@
   <Folder Name="/Test/Unit/">
     <Project Path="Src/Test/Unit/Easel.Test/Easel.Test.csproj" />
   </Folder>
+  <Folder Name="/Test/" />
   <Folder Name="/Test/GcAnalysis/">
     <Project Path="Src/Test/GcAnalysis/Easel.GcAnalysis.csproj" />
   </Folder>
@@ -23,7 +24,8 @@
     <Project Path="Src/Test/Legacy/Legacy.csproj" />
   </Folder>
   <Folder Name="/Examples/">
-    <Project Path="Examples/XamlGallery/Demo/Demo.csproj" />
+    <Project Path="Examples/IndustrialWorkbench/Demo/IndustrialWorkbench.csproj" />
+    <Project Path="Examples/XamlGallery/Demo/Gallery.csproj" />
   </Folder>
   <Folder Name="/Repository/">
     <File Path=".gitattributes" />

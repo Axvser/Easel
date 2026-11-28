@@ -1,6 +1,6 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The analytics page; every visual is declared in XAML and bound to the dashboard view model.</summary>
 public sealed partial class DashboardView : ThemedDockPanel

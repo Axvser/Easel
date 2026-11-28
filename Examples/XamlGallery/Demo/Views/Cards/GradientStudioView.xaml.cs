@@ -1,4 +1,4 @@
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The gradient showcase; every brush is declared in the XAML view.</summary>
 public sealed partial class GradientStudioView : ThemedStackPanel

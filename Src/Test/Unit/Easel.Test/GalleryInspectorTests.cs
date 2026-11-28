@@ -1,4 +1,4 @@
-using Demo;
+using Gallery;
 using Easel;
 using Easel.Controls;
 using Easel.Visuals;

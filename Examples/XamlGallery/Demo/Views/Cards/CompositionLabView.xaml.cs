@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 using Easel;
 using Easel.Visuals;
 
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>
 /// Hosts a lightweight <see cref="ContainerVisual"/> tree and exposes its group opacity and rotation to the sliders.

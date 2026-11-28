@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The control-template card; the template and its content are declared in XAML.</summary>
 public sealed partial class ControlTemplateCard : ThemedStackPanel

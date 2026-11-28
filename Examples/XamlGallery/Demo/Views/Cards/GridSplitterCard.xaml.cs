@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The GridSplitter card; the sash target is a named element wired after initialization.</summary>
 public sealed partial class GridSplitterCard : ThemedStackPanel

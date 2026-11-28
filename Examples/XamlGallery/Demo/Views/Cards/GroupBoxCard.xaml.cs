@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The GroupBox card.</summary>
 public sealed partial class GroupBoxCard : ThemedUserControl

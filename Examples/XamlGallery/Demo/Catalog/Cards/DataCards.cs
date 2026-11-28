@@ -1,6 +1,6 @@
-using Demo.Views;
+using Gallery.Views;
 
-namespace Demo;
+namespace Gallery;
 
 /// <summary>The data-control cards, each authored as a XAML view.</summary>
 internal static class DataCards

@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The DockPanel card.</summary>
 public sealed partial class DockPanelCard : ThemedDockPanel

@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The WrapPanel card with fixed item slots.</summary>
 public sealed partial class WrapPanelCard : ThemedWrapPanel

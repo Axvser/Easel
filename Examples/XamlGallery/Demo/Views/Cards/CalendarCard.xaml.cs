@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A month calendar showing today's date.</summary>
 public sealed partial class CalendarCard : ThemedStackPanel

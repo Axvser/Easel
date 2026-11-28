@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The TextBlock card.</summary>
 public sealed partial class TextBlockCard : ThemedStackPanel

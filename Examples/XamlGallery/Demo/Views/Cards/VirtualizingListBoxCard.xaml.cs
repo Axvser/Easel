@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A fixed-row virtual list inside a scroll viewer.</summary>
 public sealed partial class VirtualizingListBoxCard : ThemedStackPanel

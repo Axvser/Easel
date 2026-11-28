@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A card whose descendants inherit one data context and bind the command and scalar it exposes.</summary>
 public sealed partial class DataContextCard : ThemedStackPanel

@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The multiline TextBox card.</summary>
 public sealed partial class MultilineTextCard : ThemedStackPanel

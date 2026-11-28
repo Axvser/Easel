@@ -1,6 +1,6 @@
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The menu-bar card; the rows and their commands are built here.</summary>
 public sealed partial class MenuCard : ThemedStackPanel

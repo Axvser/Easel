@@ -1,7 +1,7 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 using WinFormsTimer = System.Windows.Forms.Timer;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>The direct-use card for the concrete <see cref="Easel.Visuals.Controls.VirtualizingStackPanel"/>.</summary>
 public sealed partial class VirtualizingStackCard : ThemedDockPanel

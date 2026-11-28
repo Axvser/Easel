@@ -1,4 +1,4 @@
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A TreeView whose hierarchical rows are built from the shared sample nodes.</summary>
 public sealed partial class TreeViewCard : ThemedStackPanel

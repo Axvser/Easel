@@ -1,4 +1,4 @@
-namespace Demo.Views.Cards;
+namespace Gallery.Views.Cards;
 
 /// <summary>The keyframe card: one chain moves the surface through three widths.</summary>
 public sealed partial class AnimationKeyFrameCard : ThemedStackPanel

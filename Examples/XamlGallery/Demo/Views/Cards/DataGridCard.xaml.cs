@@ -4,7 +4,7 @@ using System.IO;
 using System.Windows.Forms;
 using Easel.Visuals.Controls;
 
-namespace Demo.Views;
+namespace Gallery.Views;
 
 /// <summary>A large data table with annotations, drag out to Explorer and drag in from files or other grids.</summary>
 public sealed partial class DataGridCard : ThemedStackPanel

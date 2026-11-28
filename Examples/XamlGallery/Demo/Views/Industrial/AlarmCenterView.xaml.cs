@@ -1,6 +1,6 @@
-using Demo.ViewModels;
+using Gallery.ViewModels;
 
-namespace Demo.Views.Industrial;
+namespace Gallery.Views.Industrial;
 
 /// <summary>The alarm board; the filter and acknowledgement buttons call the view model.</summary>
 public sealed partial class AlarmCenterView : ThemedDockPanel
