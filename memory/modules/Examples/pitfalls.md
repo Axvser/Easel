@@ -21,3 +21,4 @@
 - `VisualElement.Resources` 的索引器只查自己的字典，不查合并字典；主题键（如 `Raised`）要从 `Theme.Current` 或元素属性取，自定义键（如 `SignalWash`）才放本地。锚点：`Src/Easel/ResourceDictionary.cs` 的索引器、`TearOffView.UpdateDockHint`。
 - 150% DPI 下 Gallery 预览的默认三栏宽度装不下 540 DIP 卡片，截图会裁掉右侧；验证整页用 `--preview-only`，不要据普通截图判断控件尺寸。
 - 视频页用运行时内置 `VideoView`（MF Source Reader 解 RGB32，GDI+ 画帧），transport 由默认模板提供；拖动进度条的暂停、目标帧预览与释放保持暂停已在 `MediaSeekBar`/`VideoView` 里，不要在页面再接一套 `ValueChanged`。不要回到每页新建 `ElementHost`+`MediaElement`：后者渲染后销毁会漏一个 WPF 共享内存 Section（约 1/次）并把 WPF 互操作栈留在进程里。也不要改用 MFPlay 的视频窗口：本机 .NET 下 EVR 渲染会崩，音频-only 才正常。锚点：`Src/Easel/Visuals/Controls/VideoView.cs`、`Src/Easel/Visuals/Controls/MediaSeekBar.cs`、`Examples/XamlGallery/Demo/Views/Cards/VideoPlayerView.xaml.cs`。
+- `MediaAssets` 依次尝试 `%TEMP%`、LocalApplicationData、程序目录：受限令牌（沙箱化启动）会连同 `%TEMP%` 建目录一起拒绝，单一路径让 Video player 直接抛 `UnauthorizedAccessException`。写入先落 `.tmp` 再原子替换，已有文件按内嵌资源长度校验。锚点：`Examples/XamlGallery/Demo/Services/MediaAssets.cs` 的 `Resolve`、`Extract`。

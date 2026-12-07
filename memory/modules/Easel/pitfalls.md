@@ -13,6 +13,7 @@
 - 逻辑矩形的物理摆放是 `floor(起点)`/`ceil(远边)`；先 `Rectangle.Round` 再缩放会在 1.5 倍屏上缩进 1px。
 - 快照输入代理也要挖弹层的洞（`VisualHost.RefreshNativeRegions` 会刷新注册过的代理）；缺它时快照岛上的弹层点不到。
 - 新岛在 `Controls.Add` 前必须 `Visible = false`：句柄按控件默认尺寸在父窗口 (0,0) 创建时，重定向表面会带上窗口左上角那块，随后被整体搬到岛的位置，形成一帧错位画面；`PlaceNative` 在落位后才第一次显示。锚点：`Src/Easel/Visuals/VisualHost.cs` 的 `PlaceNative`。
+- `AutoSize` 原生控件（ToolStrip / StatusStrip / Label）会拒绝布局给的矩形、按 PreferredSize 缩回去，岛比包装元素小；托管期间 `NativeElement` 关掉 AutoSize，测量仍按 `GetPreferredSize`。手势冻结按元素矩形抓屏而不是窗口尺寸：两者一旦不等，位图铺满元素会被拉伸。锚点：`Src/Easel/Visuals/Controls/NativeElement.cs` 的 `SuppressNativeAutoSize`、`FreezeForGesture`。
 
 依据：`NativeChildrenTests` / `NativeEmbeddingTests`。
 
