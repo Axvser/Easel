@@ -467,6 +467,9 @@ jobs:
                 --source https://api.nuget.org/v3/index.json --non-interactive
               if ($LASTEXITCODE -ne 0) {
                 Write-Host "  (not found or already unlisted; continuing)"
+                $global:LASTEXITCODE = 0
               }
             }
           }
+          # Missing old patches are expected; a 404 from the last delete must not fail the step.
+          exit 0
