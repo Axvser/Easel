@@ -122,6 +122,7 @@ public sealed class VideoView : TemplatedControl
     private volatile bool _stop;
     private volatile bool _paused;
     private volatile bool _playing;
+    private volatile bool _ended;
     private bool _disposed;
 
     /// <summary>Raised when the media is open and the first frame is about to be read.</summary>
@@ -194,6 +195,7 @@ public sealed class VideoView : TemplatedControl
             Interlocked.Exchange(ref _positionTicks, ticks);
             Interlocked.Exchange(ref _seekTicks, ticks);
             Interlocked.Exchange(ref _audioSeekTicks, ticks);
+            _ended = false;
             _seekSignal.Set();
             _audioSeekSignal.Set();
         }
@@ -221,10 +223,14 @@ public sealed class VideoView : TemplatedControl
     /// <summary>Starts or resumes playback.</summary>
     public void Play()
     {
-        if (!_playing && _decodeThread is not { IsAlive: true } && _sourcePath is { } source)
+        // PlaybackEnded 在解码线程退出前投递：到过流尾时线程可能还活着，也要按重播处理。
+        if (!_playing
+            && (_ended || _decodeThread is not { IsAlive: true })
+            && _sourcePath is { } source)
         {
-            // 片段播完后再按 Play：重新开解码线程，并从当前/零点位置继续。
-            var start = Interlocked.Read(ref _seekTicks);
+            // 播完后再按 Play 从开头重放；其余情况从当前/待定位位置继续。
+            // 末帧位置接近时长，原样续播会立刻再读到流尾。
+            var start = _ended ? 0 : Interlocked.Read(ref _seekTicks);
             if (start < 0)
             {
                 start = Interlocked.Read(ref _positionTicks);
@@ -233,6 +239,7 @@ public sealed class VideoView : TemplatedControl
             StartDecode(source);
             Interlocked.Exchange(ref _seekTicks, start);
             Interlocked.Exchange(ref _audioSeekTicks, start);
+            Interlocked.Exchange(ref _positionTicks, start);
         }
 
         _paused = false;
@@ -311,6 +318,7 @@ public sealed class VideoView : TemplatedControl
 
         _playing = false;
         _paused = false;
+        _ended = false;
         lock (_frameGate)
         {
             _frame?.Dispose();
@@ -1042,6 +1050,7 @@ public sealed class VideoView : TemplatedControl
 
                 if ((flags & EndOfStream) != 0)
                 {
+                    _ended = true;
                     _playing = false;
                     Raise(() => PlaybackEnded?.Invoke(this, EventArgs.Empty));
                     return;
