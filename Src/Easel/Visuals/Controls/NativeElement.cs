@@ -57,6 +57,8 @@ public class NativeElement : VisualElement
     private readonly List<(string PropertyName, DependencyProperty Property)> _twoWayBindings = [];
     private List<IDisposable>? _twoWaySubscriptions;
     private Size _declaredSize;
+    private bool _nativeAutoSize;
+    private bool _applyingAutoSize;
     private bool _placing;
     private bool _filling;
     private int _arrangedPass = -1;
@@ -206,7 +208,7 @@ public class NativeElement : VisualElement
         }
 
         var scale = CurrentScale;
-        var size = _native.AutoSize ? MeasurePreferred(availableSize, scale) : _declaredSize;
+        var size = _nativeAutoSize ? MeasurePreferred(availableSize, scale) : _declaredSize;
         return ToDips(size, scale);
     }
 
@@ -555,8 +557,23 @@ public class NativeElement : VisualElement
             return false;
         }
 
-        var size = _native.Size;
-        if (size.Width <= 0 || size.Height <= 0)
+        // 按元素矩形抓屏：原生窗口可能被 AutoSize 等机制缩得比排列矩形小，
+        // 按窗口尺寸抓来的位图再铺满元素会被拉伸。
+        if (Surface is not { IsHandleCreated: true } surface
+            || Bounds.Width <= 0f
+            || Bounds.Height <= 0f)
+        {
+            return false;
+        }
+
+        var scale = CurrentScale;
+        var absolute = AbsoluteBounds;
+        var physical = new Rectangle(
+            (int)Math.Floor(absolute.X * scale),
+            (int)Math.Floor(absolute.Y * scale),
+            Math.Max(0, (int)Math.Ceiling(absolute.Right * scale) - (int)Math.Floor(absolute.X * scale)),
+            Math.Max(0, (int)Math.Ceiling(absolute.Bottom * scale) - (int)Math.Floor(absolute.Y * scale)));
+        if (physical.Width <= 0 || physical.Height <= 0)
         {
             return false;
         }
@@ -564,9 +581,9 @@ public class NativeElement : VisualElement
         Bitmap bitmap;
         try
         {
-            bitmap = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            bitmap = new Bitmap(physical.Width, physical.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using var graphics = Graphics.FromImage(bitmap);
-            graphics.CopyFromScreen(_native.PointToScreen(Point.Empty), Point.Empty, size);
+            graphics.CopyFromScreen(surface.PointToScreen(physical.Location), Point.Empty, physical.Size);
         }
         catch (Exception)
         {
@@ -1158,7 +1175,9 @@ public class NativeElement : VisualElement
         }
 
         _declaredSize = native.Size;
-        native.AutoSizeChanged += OnNativePreferredChanged;
+        _nativeAutoSize = native.AutoSize;
+        SuppressNativeAutoSize(native);
+        native.AutoSizeChanged += OnNativeAutoSizeChanged;
         native.TextChanged += OnNativePreferredChanged;
         native.FontChanged += OnNativePreferredChanged;
         native.PaddingChanged += OnNativePreferredChanged;
@@ -1183,7 +1202,8 @@ public class NativeElement : VisualElement
         }
 
         RestoreNativeBackground();
-        native.AutoSizeChanged -= OnNativePreferredChanged;
+        RestoreNativeAutoSize(native);
+        native.AutoSizeChanged -= OnNativeAutoSizeChanged;
         native.TextChanged -= OnNativePreferredChanged;
         native.FontChanged -= OnNativePreferredChanged;
         native.PaddingChanged -= OnNativePreferredChanged;
@@ -1267,6 +1287,65 @@ public class NativeElement : VisualElement
         if (!_placing)
         {
             InvalidateMeasure();
+        }
+    }
+
+    // 调用方在托管期间改 AutoSize：只改测量依据，摆放权仍归视觉布局。
+    private void OnNativeAutoSizeChanged(object? sender, EventArgs e)
+    {
+        if (_applyingAutoSize || _native is null)
+        {
+            return;
+        }
+
+        _nativeAutoSize = _native.AutoSize;
+        SuppressNativeAutoSize(_native);
+        if (UseSnapshotPath)
+        {
+            _snapshotDirty = true;
+        }
+
+        if (!_placing)
+        {
+            InvalidateMeasure();
+        }
+    }
+
+    // AutoSize 的原生控件会拒绝布局给的矩形、按 PreferredSize 缩回去，岛就小于包装元素；
+    // 托管期间关掉自动尺寸，测量仍按 PreferredSize。
+    private void SuppressNativeAutoSize(Control native)
+    {
+        if (!native.AutoSize)
+        {
+            return;
+        }
+
+        _applyingAutoSize = true;
+        try
+        {
+            native.AutoSize = false;
+        }
+        finally
+        {
+            _applyingAutoSize = false;
+        }
+    }
+
+    private void RestoreNativeAutoSize(Control native)
+    {
+        if (!_nativeAutoSize || native.IsDisposed || native.AutoSize)
+        {
+            return;
+        }
+
+        _applyingAutoSize = true;
+        try
+        {
+            native.AutoSize = true;
+        }
+        finally
+        {
+            _applyingAutoSize = false;
         }
     }
 

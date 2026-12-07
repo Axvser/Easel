@@ -49,7 +49,7 @@ public sealed class NativeElementTests
         using var surface = CreateSurface(400, 100);
         var root = new VC.StackPanel { Orientation = Orientation.Vertical };
         using var label = new Label { AutoSize = true, Text = "short" };
-        var native = new VC.NativeElement(label);
+        var native = new VC.NativeElement(label) { HorizontalAlignment = XamlHorizontalAlignment.Left };
         root.Add(native);
         surface.Root = root;
 
@@ -60,6 +60,21 @@ public sealed class NativeElementTests
         Layout(surface, 400, 100);
 
         Assert.IsTrue(label.Width > narrow, "a text change on the native control must invalidate the wrapper's measure");
+    }
+
+    [TestMethod]
+    public void StretchedAutoSizeNativeTakesTheArrangedRect()
+    {
+        using var surface = CreateSurface(400, 100);
+        var root = new VC.StackPanel { Orientation = Orientation.Vertical };
+        using var label = new Label { AutoSize = true, Text = "short" };
+        var native = new VC.NativeElement(label);
+        root.Add(native);
+        surface.Root = root;
+
+        Layout(surface, 400, 100);
+
+        Assert.AreEqual(400, label.Width, "the visual layout owns the island rectangle even for an AutoSize control");
     }
 
     [TestMethod]
