@@ -24,6 +24,7 @@
 - WinMM `MMTIME` 是 20 字节；`waveOutGetPosition` 支持 `TIME_BYTES`/`TIME_MS`，都失败时视频退回自己的时钟。
 - Source Reader 的 `SetCurrentPosition` 落在目标之前的关键帧；暂停预览用 `ShowFrameAt` 解码到目标，播放 seek 用 `seekFloor` 丢弃目标前帧；停在关键帧会让 Position 跳回关键帧/起点。
 - 拖动只由 `MediaSeekBar` 的 `SeekStarted`/`ValueChanged`/`SeekCompleted` 驱动；拖动中 `UpdateTemplateParts` 不回写 `Value`（拇指会被拉回），释放后保持暂停。
+- 流尾后按 Play 必须重开解码线程并从 0 起播：`PlaybackEnded` 在解码线程退出前投递，`IsAlive` 可能仍为 true；沿用末帧位置重开只会立刻再读到流尾，画面在开头与结尾之间闪。`Position` 赋值清掉“已结束”标记。锚点：`Src/Easel/Visuals/Controls/VideoView.cs` 的 `Play`、`DecodeLoop`。
 - 播放器按钮和拖动条走各自的隐式样式（`MediaSeekBar`/`MediaButton`/`MediaBigPlayButton`），不要把 keyed Style 塞进 `VideoView` 模板：模板里的 `StaticResource` style 实测不生效，会退回通用 Button/Slider 外观。
 - 音量条拖动时 `_volumeDragging` 也要参与 `UpdateChrome` 的可见判定；只靠指针悬停时，条淡出后音量控件不可命中。拖动期间 `UpdateTemplateParts` 不回写 `PART_Volume.Value`；`MediaSeekBar` 按下不 `Focus()`，避免焦点滚动/布局打断拖动。
 - `Volume` 是 PCM 采样上的软件增益（`VideoView._audioGainQ16`，`ApplyGain` 在 `FillAudioBuffer` 里逐块应用），拖动中即时生效。不要用 `waveOutSetVolume` 实现它：那改的是本进程的 app-session 音量，同一进程的多个 `VideoView` 共享。增益变化时本块前 10ms 从 `_audioGainAppliedQ16` 线性过渡到新值；直接跳变会在缓冲边界形成爆音（暂停时改音量再播放必现）。
