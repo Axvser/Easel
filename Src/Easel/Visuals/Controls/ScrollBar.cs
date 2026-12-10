@@ -503,6 +503,10 @@ public class ScrollBar : VisualElement
 
         _dragging = false;
         UpdateHover(args.GetPosition(this));
+
+        // 拖动中移出条带时 OnPointerMoved 已把悬停态清空，这里 UpdateHover 不再请求重画；
+        // 拇指要回到常态必须自己失效，否则松开后画面停在拖动时的高亮上。
+        InvalidateVisual();
         args.Handled = true;
     }
 

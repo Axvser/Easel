@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 using Easel.Visuals;
 using VC = Easel.Visuals.Controls;
@@ -158,6 +159,42 @@ public sealed class VisualScrollBarPresenterTests
         Assert.IsTrue(hovered.GetBrightness() > normal.GetBrightness() + 0.1f,
             "the thumb gets a highlight while the pointer is over its track");
     }
+
+    [TestMethod]
+    public void ScrollBar_ReleaseOutsideTheBarSchedulesARepaint()
+    {
+        using var surface = CreateSurface(8, 100);
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300 };
+        surface.Root = bar;
+        Layout(surface, 8, 100);
+
+        var press = bar.PointToSurface(new PointF(3f, 10f));
+        var outside = bar.PointToSurface(new PointF(-20f, 10f));
+        surface.ProcessPointerDown(press, MouseButtons.Left);
+        surface.ProcessPointerMove(outside);
+
+        // 离开条带时的悬停失效先抹掉：松开后唯一可能请帧的原因就是拖动高亮结束。
+        ClearPendingDamage(surface);
+
+        surface.ProcessPointerUp(outside, MouseButtons.Left);
+
+        Assert.IsTrue(
+            HasPendingDamage(surface),
+            "releasing outside the bar must repaint the thumb, whose hover state is already clear");
+    }
+
+    private static bool HasPendingDamage(VisualHost surface)
+        => (bool)DamageField("_damageFull").GetValue(surface)!
+           || (Rectangle)DamageField("_damage").GetValue(surface)! is { Width: > 0, Height: > 0 };
+
+    private static void ClearPendingDamage(VisualHost surface)
+    {
+        DamageField("_damage").SetValue(surface, Rectangle.Empty);
+        DamageField("_damageFull").SetValue(surface, false);
+    }
+
+    private static FieldInfo DamageField(string name)
+        => typeof(VisualHost).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
 
     [TestMethod]
     public void ScrollBar_ReservedCornerIsNotPartOfTheTrack()
