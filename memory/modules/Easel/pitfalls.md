@@ -6,6 +6,10 @@
 
 `Examples/XamlGallery/Demo/GalleryCapture.cs` 的 `PlaceOnCaptureScreen` 即此顺序：`_ = form.Handle;` 之后才设 `Bounds`。
 
+## 滚动条拇指的拖动高亮要自己失效
+
+`ScrollBar` 拖动中移出条带时，`OnPointerMoved` 的 `UpdateHover` 先把 `_hover` 清成 false；`OnPointerReleased` 只清 `_dragging` 时 `UpdateHover` 不请求重画，屏幕停在高亮的拇指上，下一次悬停进出才恢复。锚点：`Src/Easel/Visuals/Controls/ScrollBar.cs` 的 `OnPointerReleased`、`OnPointerMoved`。
+
 ## 原生岛的底色与像素边界
 
 - 透明 `BackColor` 的控件托管期间会被换成实色（最近祖先/宿主/主题）；`WS_CLIPCHILDREN`/`WS_EX_COMPOSITED` 下父窗口补画不可靠，探针实测 Label 整块变成系统控件色。要它透出某个容器，就把岛放进那个容器、别放在旁边。
