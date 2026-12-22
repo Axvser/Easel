@@ -8,14 +8,14 @@ using XamlThickness = Easel.Controls.Thickness;
 namespace Easel.Test;
 
 /// <summary>
-/// The auto-repeating page gesture of <see cref="VC.ScrollBar"/>: the initial page plus WPF-style repeat,
-/// its stop conditions, and the template repeat-button path.
+/// The auto-repeating gestures of <see cref="VC.ScrollBar"/>: arrow line steps plus WPF-style repeat, its stop
+/// conditions, and the template repeat-button page path.
 /// </summary>
 [STATestClass]
 public sealed class VisualScrollBarRepeatTests
 {
     [TestMethod]
-    public void ScrollBar_TrackPressPagesOnceThenRepeats()
+    public void ScrollBar_ArrowPressStepsOnceThenRepeats()
     {
         using var surface = CreateSurface(8, 100);
         var bar = CreateBar();
@@ -25,17 +25,17 @@ public sealed class VisualScrollBarRepeatTests
         var events = new List<VC.ScrollBarScrollEventArgs>();
         bar.Scroll += (_, e) => events.Add(e);
 
-        var press = bar.PointToSurface(new PointF(3f, 80f));
+        var press = bar.PointToSurface(new PointF(3f, 94f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
 
-        Assert.AreEqual(100d, bar.Value, 0.6d, "the initial press pages by LargeChange");
+        Assert.AreEqual(16d, bar.Value, 0.1d, "the arrow press steps by SmallChange");
         Assert.IsTrue(IsRepeatActive(bar), "the press starts the repeat timer");
         Assert.AreEqual(1, events.Count);
 
-        Assert.IsTrue(RepeatOnce(bar), "a repeat tick pages again");
-        Assert.AreEqual(200d, bar.Value, 0.6d);
-        Assert.AreEqual(2, events.Count, "every repeated page raises Scroll");
-        Assert.AreEqual(VC.ScrollBarScrollEventType.LargeIncrement, events[^1].ScrollEventType);
+        Assert.IsTrue(RepeatOnce(bar), "a repeat tick steps again");
+        Assert.AreEqual(32d, bar.Value, 0.1d);
+        Assert.AreEqual(2, events.Count, "every repeated step raises Scroll");
+        Assert.AreEqual(VC.ScrollBarScrollEventType.SmallIncrement, events[^1].ScrollEventType);
     }
 
     [TestMethod]
@@ -43,14 +43,14 @@ public sealed class VisualScrollBarRepeatTests
     {
         using var surface = CreateSurface(8, 100);
         var bar = CreateBar();
-        bar.Value = 600;
+        bar.Value = 690;
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        var press = bar.PointToSurface(new PointF(3f, 95f));
+        var press = bar.PointToSurface(new PointF(3f, 94f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
 
-        Assert.AreEqual(700d, bar.Value, 0.6d, "the first page clamps to Maximum");
+        Assert.AreEqual(700d, bar.Value, 0.6d, "the first step clamps to Maximum");
         Assert.IsTrue(IsRepeatActive(bar), "the clamped page still started the timer");
 
         Assert.IsFalse(RepeatOnce(bar), "a repeat at the bound produces no new value");
@@ -66,15 +66,15 @@ public sealed class VisualScrollBarRepeatTests
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        var press = bar.PointToSurface(new PointF(3f, 80f));
+        var press = bar.PointToSurface(new PointF(3f, 94f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
         Assert.IsTrue(IsRepeatActive(bar));
 
         surface.ProcessPointerUp(press, MouseButtons.Left);
 
         Assert.IsFalse(IsRepeatActive(bar), "release disposes the repeat timer");
-        Assert.IsFalse(RepeatOnce(bar), "no dead tick can page after the release");
-        Assert.AreEqual(100d, bar.Value, 0.6d);
+        Assert.IsFalse(RepeatOnce(bar), "no dead tick can step after the release");
+        Assert.AreEqual(16d, bar.Value, 0.1d);
     }
 
     [TestMethod]
@@ -85,7 +85,7 @@ public sealed class VisualScrollBarRepeatTests
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        var press = bar.PointToSurface(new PointF(3f, 10f));
+        var press = bar.PointToSurface(new PointF(3f, 20f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
         Assert.IsFalse(IsRepeatActive(bar), "a thumb press is a drag, not a repeat gesture");
 
@@ -93,7 +93,7 @@ public sealed class VisualScrollBarRepeatTests
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
 
-        Assert.AreEqual(350d, bar.Value, 0.6d, "the thumb drag still maps the movement to the value");
+        Assert.AreEqual(25d * 700d / 52d, bar.Value, 0.6d, "the thumb drag maps the movement to the value");
         Assert.IsFalse(IsRepeatActive(bar));
     }
 

@@ -24,8 +24,8 @@ public sealed class VisualScrollViewerTests
         Layout(surface, 240, 160);
 
         Assert.AreEqual(600f, view.ExtentWidth, 0.1f);
-        Assert.AreEqual(192f, view.ViewportWidth, 0.1f, "the horizontal bar reduces the height, so the vertical bar appears");
-        Assert.AreEqual(408f, view.MaxHorizontalOffset, 0.1f);
+        Assert.AreEqual(188f, view.ViewportWidth, 0.1f, "the horizontal bar reduces the height, so the vertical bar appears");
+        Assert.AreEqual(412f, view.MaxHorizontalOffset, 0.1f);
 
         view.HorizontalOffset = 150f;
         Layout(surface, 240, 160);
@@ -53,8 +53,8 @@ public sealed class VisualScrollViewerTests
 
         Assert.AreEqual(Easel.Controls.Visibility.Visible, view.HorizontalScrollBar!.Visibility);
         Assert.AreEqual(Easel.Controls.Visibility.Visible, view.VerticalScrollBar!.Visibility);
-        Assert.AreEqual(192f, view.ViewportWidth, 0.5f);
-        Assert.AreEqual(92f, view.ViewportHeight, 0.5f);
+        Assert.AreEqual(188f, view.ViewportWidth, 0.5f);
+        Assert.AreEqual(88f, view.ViewportHeight, 0.5f);
         Assert.IsGreaterThan(0f, view.HorizontalScrollBar.Bounds.Height);
         Assert.IsGreaterThan(0f, view.VerticalScrollBar.Bounds.Width);
     }
@@ -109,23 +109,25 @@ public sealed class VisualScrollViewerTests
         surface.Root = view;
         Layout(surface, 240, 160);
 
-        // 两条拇指都出现时，各自的轨道要给对面让出角落（6px 条 + 2px 内缩）：
-        // 横向轨道 192、拇指 64、行程 128；纵向轨道 92、拇指 24、行程 68。
-        var horizontalStart = view.PointToSurface(new PointF(10f, 95f));
-        var horizontalMove = view.PointToSurface(new PointF(40f, 95f));
+        // 两条条宽 12、两端箭头各 12：横向轨道 164、拇指 51.39、行程 112.61（范围 412）；
+        // 纵向轨道 64、拇指 24、行程 40（范围 912）。
+        var horizontalStart = view.PointToSurface(new PointF(26.43f, 94f));
+        var horizontalMove = view.PointToSurface(new PointF(56.43f, 94f));
         surface.ProcessPointerDown(horizontalStart, MouseButtons.Left);
         surface.ProcessPointerMove(horizontalMove);
         surface.ProcessPointerUp(horizontalMove, MouseButtons.Left);
 
-        Assert.AreEqual(93.75f, view.HorizontalOffset, 1.5f, "30 px of drag on the horizontal track maps to 93.75 px");
+        Assert.AreEqual(30d * 412d / 112.6133d, view.HorizontalOffset, 1.5d,
+            "30 px of drag on the horizontal thumb maps through its travel");
 
-        var verticalStart = view.PointToSurface(new PointF(195f, 10f));
-        var verticalMove = view.PointToSurface(new PointF(195f, 30f));
+        var verticalStart = view.PointToSurface(new PointF(194f, 24f));
+        var verticalMove = view.PointToSurface(new PointF(194f, 44f));
         surface.ProcessPointerDown(verticalStart, MouseButtons.Left);
         surface.ProcessPointerMove(verticalMove);
         surface.ProcessPointerUp(verticalMove, MouseButtons.Left);
 
-        Assert.AreEqual(267.06f, view.VerticalOffset, 1.5f, "20 px of drag on the vertical track maps to 267.06 px");
+        Assert.AreEqual(20d * 912d / 40d, view.VerticalOffset, 1.5d,
+            "20 px of drag on the vertical thumb maps through its travel");
     }
 
     [TestMethod]
@@ -133,7 +135,7 @@ public sealed class VisualScrollViewerTests
     {
         using var surface = CreateSurface(240, 160);
         var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
-        view.Content = new VC.Canvas { Width = 190, Height = 1000 };
+        view.Content = new VC.Canvas { Width = 170, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
         Assert.IsTrue(surface.FocusElement(view), "the viewer takes logical focus for keyboard paging");
@@ -171,14 +173,14 @@ public sealed class VisualScrollViewerTests
         view.ScrollIntoView(target);
         Layout(surface, 240, 160);
 
-        Assert.AreEqual(348f, view.HorizontalOffset, 0.6f, "the right edge of the target lands on the viewport edge");
-        Assert.AreEqual(348f, view.VerticalOffset, 0.6f, "the bottom edge of the target lands on the viewport edge");
+        Assert.AreEqual(352f, view.HorizontalOffset, 0.6f, "the right edge of the target lands on the viewport edge");
+        Assert.AreEqual(352f, view.VerticalOffset, 0.6f, "the bottom edge of the target lands on the viewport edge");
 
         view.BringIntoView(target);
         Layout(surface, 240, 160);
 
-        Assert.AreEqual(348f, view.HorizontalOffset, 0.6f, "an already visible element does not move again");
-        Assert.AreEqual(348f, view.VerticalOffset, 0.6f);
+        Assert.AreEqual(352f, view.HorizontalOffset, 0.6f, "an already visible element does not move again");
+        Assert.AreEqual(352f, view.VerticalOffset, 0.6f);
     }
 
     [TestMethod]
@@ -234,22 +236,24 @@ public sealed class VisualScrollViewerTests
     }
 
     [TestMethod]
-    public void ScrollViewer_TrackPressPagesWithoutScrubbing()
+    public void ScrollViewer_TrackPressCentersTheThumbAndContinuesAsDrag()
     {
         using var surface = CreateSurface(240, 160);
         var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
-        view.Content = new VC.Canvas { Width = 190, Height = 1000 };
+        view.Content = new VC.Canvas { Width = 170, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
 
-        var press = view.PointToSurface(new PointF(195f, 50f));
-        var move = view.PointToSurface(new PointF(195f, 80f));
+        // 竖条高 100，轨道 y=12..88、拇指 24、行程 52、范围 900。
+        var press = view.PointToSurface(new PointF(194f, 50f));
+        var move = view.PointToSurface(new PointF(194f, 60f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
+        Assert.AreEqual(450f, view.VerticalOffset, 0.6f, "the track press centers the thumb at the pointer");
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
 
-        Assert.AreEqual(100f, view.VerticalOffset, 0.6f,
-            "a track press pages once and moving afterwards does not scrub the thumb");
+        Assert.AreEqual(450f + (10d * 900d / 52d), view.VerticalOffset, 0.6f,
+            "the same press continues as a thumb drag");
     }
 
     [TestMethod]
@@ -272,13 +276,13 @@ public sealed class VisualScrollViewerTests
     {
         using var surface = CreateSurface(240, 160);
         var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
-        view.Content = new VC.Canvas { Width = 190, Height = 1000 };
+        view.Content = new VC.Canvas { Width = 170, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
 
-        var thumb = view.PointToSurface(new PointF(195f, 10f));
+        var thumb = view.PointToSurface(new PointF(194f, 24f));
         var normal = RenderPixel(surface, (int)thumb.X, (int)thumb.Y);
-        surface.ProcessPointerMove(view.PointToSurface(new PointF(195f, 50f)));
+        surface.ProcessPointerMove(view.PointToSurface(new PointF(194f, 50f)));
         var hovered = RenderPixel(surface, (int)thumb.X, (int)thumb.Y);
 
         Assert.IsTrue(hovered.GetBrightness() > normal.GetBrightness() + 0.1f,
@@ -427,7 +431,7 @@ public sealed class VisualScrollViewerTests
     {
         using var surface = CreateSurface(240, 160);
         var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto, IsScrollInputEnabled = false };
-        view.Content = new VC.Canvas { Width = 190, Height = 1000 };
+        view.Content = new VC.Canvas { Width = 170, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
 

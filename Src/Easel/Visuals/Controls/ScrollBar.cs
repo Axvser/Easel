@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using Easel;
 using Easel.Visuals;
@@ -8,7 +9,7 @@ using XamlThickness = Easel.Controls.Thickness;
 
 namespace Easel.Visuals.Controls;
 
-/// <summary>A single-axis scroll bar with a draggable thumb, an auto-repeating track and keyboard paging.</summary>
+/// <summary>A single-axis scroll bar with end arrows, a draggable thumb and keyboard paging.</summary>
 /// <remarks>
 /// <para>
 /// <see cref="Maximum"/> is the largest <see cref="Value"/> the bar can reach, matching WPF and Avalonia scroll bars;
@@ -17,21 +18,24 @@ namespace Easel.Visuals.Controls;
 /// A non-positive <see cref="ViewportSize"/> fills the track with the thumb.
 /// </para>
 /// <para>
-/// Without a <see cref="Template"/> the bar paints a rounded thumb in the current theme. A template is applied with
-/// the same name scope and templated-parent rules as <see cref="ContentControl"/>; the optional <c>PART_Track</c>,
-/// <c>PART_Thumb</c>, <c>PART_DecreaseRepeatButton</c> and <c>PART_IncreaseRepeatButton</c> parts replace the matching
-/// hit-test and painting regions. A template that declares no parts falls back to the default thumb.
+/// Without a custom template the bar draws arrow buttons at both ends, a track and a rounded thumb in the current
+/// theme. The arrow buttons step by <see cref="SmallChange"/> and repeat while held; pressing the track centers the
+/// thumb on the pointer and starts a drag from there. A template is applied with the same name scope and
+/// templated-parent rules as <see cref="ContentControl"/>; the optional <c>PART_Track</c>, <c>PART_Thumb</c>,
+/// <c>PART_DecreaseRepeatButton</c> and <c>PART_IncreaseRepeatButton</c> parts replace the matching hit-test and
+/// painting regions. A template that declares no parts falls back to the default chrome.
 /// </para>
 /// <para>
-/// A press on a repeat-button part, or on the track outside the thumb, pages once and then keeps paging while the
-/// pointer stays down; the repeat stops at the bound, on pointer release or exit, and when the bar is disabled or
-/// its template changes.
+/// A press on a template repeat-button part pages by <see cref="LargeChange"/> and keeps paging while the pointer
+/// stays down; the repeat stops at the bound, on pointer release or exit, and when the bar is disabled or its
+/// template changes.
 /// </para>
 /// </remarks>
 public class ScrollBar : VisualElement
 {
-    private const float BarThickness = 6f;
+    private const float BarThickness = 8f;
     private const float BarInset = 2f;
+    private const float ArrowButtonLength = 12f;
     private const float BarHitPadding = 3f;
     private const float MinThumbLength = 24f;
 
@@ -69,7 +73,7 @@ public class ScrollBar : VisualElement
         nameof(SmallChange), typeof(double), typeof(ScrollBar),
         new PropertyMetadata(16d));
 
-    /// <summary>The distance a track press or a page key moves <see cref="Value"/>.</summary>
+    /// <summary>The distance a page key or a template repeat-button press moves <see cref="Value"/>.</summary>
     public static readonly DependencyProperty LargeChangeProperty = DependencyProperty.Register(
         nameof(LargeChange), typeof(double), typeof(ScrollBar),
         new PropertyMetadata(48d));
@@ -119,6 +123,7 @@ public class ScrollBar : VisualElement
     private double _dragStartValue;
     private System.Windows.Forms.Timer? _repeatTimer;
     private bool _repeatIncreases;
+    private bool _repeatSmall;
 
     /// <summary>Creates a focusable vertical bar.</summary>
     public ScrollBar()
@@ -256,7 +261,7 @@ public class ScrollBar : VisualElement
         // 模板子树必须先量，否则里面的面板拿不到子项尺寸；外层仍按默认条宽排版。
         var templated = _templateRoot?.Measure(new Size(innerWidth, innerHeight)) ?? Size.Empty;
 
-        var defaultCross = (int)Math.Ceiling(BarThickness + BarInset);
+        var defaultCross = (int)Math.Ceiling(BarThickness + (2f * BarInset));
         var mainAvailable = Orientation == Orientation.Vertical ? innerHeight : innerWidth;
         var main = mainAvailable > 0 && mainAvailable < int.MaxValue / 2 ? mainAvailable : 120;
 
@@ -373,12 +378,14 @@ public class ScrollBar : VisualElement
     protected override void RenderChildren(Graphics graphics)
     {
         base.RenderChildren(graphics);
+        DrawDefaultArrows(graphics);
         DrawDefaultThumb(graphics);
     }
 
     /// <inheritdoc />
     protected override bool HitTestContent(PointF point)
-        => IsHitTestVisible && Inflate(GetTrackRect()).Contains(point);
+        => IsHitTestVisible
+           && (UsesDefaultChrome ? Inflate(GetDefaultBodyRect()) : Inflate(GetTrackRect())).Contains(point);
 
     /// <inheritdoc />
     protected override void OnPointerEntered(VisualPointerEventArgs args)
@@ -426,6 +433,24 @@ public class ScrollBar : VisualElement
         }
 
         var point = args.GetPosition(this);
+
+        if (UsesDefaultChrome)
+        {
+            if (GetArrowButtonRect(increase: false).Contains(point))
+            {
+                BeginLinePress(point, increase: false);
+                args.Handled = true;
+                return;
+            }
+
+            if (GetArrowButtonRect(increase: true).Contains(point))
+            {
+                BeginLinePress(point, increase: true);
+                args.Handled = true;
+                return;
+            }
+        }
+
         var thumb = GetThumbRect(GetTrackRect());
 
         // 拇指按下仍走 OnPointerPressed 的拖动路径。
@@ -448,25 +473,55 @@ public class ScrollBar : VisualElement
             return;
         }
 
-        if (!Inflate(GetTrackRect()).Contains(point))
+        if (!Inflate(GetDefaultBodyRect()).Contains(point) && !Inflate(GetTrackRect()).Contains(point))
         {
             return;
         }
 
-        // 默认轨道按点击位置落在拇指起点的哪一侧决定方向。
-        BeginPagePress(point, increase: AxisOf(point) >= StartOf(thumb));
+        BeginTrackPress(point);
         args.Handled = true;
     }
 
-    // 轨道按下只翻页并连发，不像拇指那样拿起拖动；只有值真的移动才启动连发。
+    // 两端箭头按 SmallChange 走一小步并连发；只有值真的移动才启动连发。
+    private void BeginLinePress(PointF point, bool increase)
+    {
+        Focus();
+        UpdateHover(point);
+        if (StepOnce(increase, small: true))
+        {
+            StartRepeat(increase, small: true);
+        }
+    }
+
+    // 模板重复按钮保持按页连发。
     private void BeginPagePress(PointF point, bool increase)
     {
         Focus();
         UpdateHover(point);
-        if (PageOnce(increase))
+        if (StepOnce(increase, small: false))
         {
-            StartRepeat(increase);
+            StartRepeat(increase, small: false);
         }
+    }
+
+    // 轨道按下把拇指中心跳到按下点，并沿同一笔手势继续拖动。
+    private void BeginTrackPress(PointF point)
+    {
+        Focus();
+        UpdateHover(point);
+        var track = GetTrackRect();
+        var thumb = GetThumbRect(track);
+        var travel = LengthOf(track) - LengthOf(thumb);
+        var range = EffectiveMaximum - EffectiveMinimum;
+        if (travel <= 0.5f || range <= 0d)
+        {
+            return;
+        }
+
+        var axis = AxisOf(point) - StartOf(track);
+        var target = EffectiveMinimum + ((axis - (LengthOf(thumb) / 2f)) * range / travel);
+        ScrollTo(target, ScrollBarScrollEventType.ThumbTrack);
+        BeginDrag(point);
     }
 
     /// <inheritdoc />
@@ -559,6 +614,54 @@ public class ScrollBar : VisualElement
         base.Dispose(disposing);
     }
 
+    private void DrawDefaultArrows(Graphics graphics)
+    {
+        if (!UsesDefaultChrome)
+        {
+            return;
+        }
+
+        var theme = Theme.Current;
+        var brush = (_hover ? ThumbHoverBrush : ThumbBrush)
+            ?? new SolidColorBrush(ThumbColor(theme, _hover));
+        DrawArrow(graphics, GetArrowButtonRect(increase: false), increase: false, brush);
+        DrawArrow(graphics, GetArrowButtonRect(increase: true), increase: true, brush);
+    }
+
+    private void DrawArrow(Graphics graphics, RectangleF button, bool increase, XamlBrush brush)
+    {
+        if (button.Width < 4f || button.Height < 4f)
+        {
+            return;
+        }
+
+        var cross = Orientation == Orientation.Vertical ? button.Width : button.Height;
+        var glyph = Math.Max(3f, Math.Min(6f, cross - 4f));
+        var half = glyph / 2f;
+        var cx = button.X + (button.Width / 2f);
+        var cy = button.Y + (button.Height / 2f);
+        PointF[] points;
+        if (Orientation == Orientation.Vertical)
+        {
+            var tall = glyph * 0.7f;
+            points = increase
+                ? new[] { new PointF(cx, cy + (tall / 2f)), new PointF(cx - half, cy - (tall / 2f)), new PointF(cx + half, cy - (tall / 2f)) }
+                : new[] { new PointF(cx, cy - (tall / 2f)), new PointF(cx - half, cy + (tall / 2f)), new PointF(cx + half, cy + (tall / 2f)) };
+        }
+        else
+        {
+            var wide = glyph * 0.7f;
+            points = increase
+                ? new[] { new PointF(cx + (wide / 2f), cy), new PointF(cx - (wide / 2f), cy - half), new PointF(cx - (wide / 2f), cy + half) }
+                : new[] { new PointF(cx - (wide / 2f), cy), new PointF(cx + (wide / 2f), cy - half), new PointF(cx + (wide / 2f), cy + half) };
+        }
+
+        using var path = new GraphicsPath();
+        path.AddPolygon(points);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        brush.FillPath(graphics, path);
+    }
+
     // 默认拇指画在子项之上：模板只提供了轨道、没提供拇指时，回退的拇指不能被模板根盖住。
     private void DrawDefaultThumb(Graphics graphics)
     {
@@ -586,6 +689,14 @@ public class ScrollBar : VisualElement
     private bool HasTemplatedThumb
         => _templateRoot is not null && GetTemplateChild<VisualElement>("PART_Thumb") is not null;
 
+    private bool HasTemplateRepeatButtons
+        => _templateRoot is not null
+           && (GetTemplateChild<VisualElement>("PART_DecreaseRepeatButton") is not null
+               || GetTemplateChild<VisualElement>("PART_IncreaseRepeatButton") is not null);
+
+    // 没有自定义拇指/重复按钮时走默认 chrome：两端箭头、按按下点定位的轨道和自动画的拇指。
+    private bool UsesDefaultChrome => !HasTemplatedThumb && !HasTemplateRepeatButtons;
+
     private bool HitRepeatButton(string name, PointF point)
     {
         if (GetTemplateChild<VisualElement>(name) is not { } button)
@@ -598,7 +709,9 @@ public class ScrollBar : VisualElement
 
     private RectangleF GetTrackRect()
     {
-        if (_templateRoot is not null && GetTemplateChild<VisualElement>("PART_Track") is { } track)
+        if (!UsesDefaultChrome
+            && _templateRoot is not null
+            && GetTemplateChild<VisualElement>("PART_Track") is { } track)
         {
             var local = ToScrollBarCoordinates(track);
             if (local.Width > 0f && local.Height > 0f)
@@ -608,7 +721,7 @@ public class ScrollBar : VisualElement
             }
         }
 
-        return GetDefaultTrackRect();
+        return GetDefaultTrackRect(reserveArrows: UsesDefaultChrome);
     }
 
     private RectangleF ClipReservedCorner(RectangleF track)
@@ -633,24 +746,55 @@ public class ScrollBar : VisualElement
         return track;
     }
 
-    private RectangleF GetDefaultTrackRect()
+    private RectangleF GetDefaultBodyRect()
     {
         var padding = Padding;
-        var width = Math.Max(0f, Bounds.Width);
-        var height = Math.Max(0f, Bounds.Height);
-
-        if (Orientation == Orientation.Vertical)
+        var left = (float)padding.Left;
+        var top = (float)padding.Top;
+        var width = Math.Max(0f, Bounds.Width - left - (float)padding.Right);
+        var height = Math.Max(0f, Bounds.Height - top - (float)padding.Bottom);
+        var reserve = (float)Math.Max(0d, ReserveCornerSize);
+        if (reserve > 0f)
         {
-            var thickness = Math.Min(BarThickness, Math.Max(0f, width - (float)padding.Horizontal - BarInset));
-            var x = Math.Max(0f, width - (float)padding.Right - BarInset - thickness);
-            var length = Math.Max(0f, height - (float)padding.Vertical - (float)ReserveCornerSize);
-            return new RectangleF(x, (float)padding.Top, thickness, length);
+            if (Orientation == Orientation.Vertical)
+            {
+                height = Math.Max(0f, height - reserve);
+            }
+            else
+            {
+                width = Math.Max(0f, width - reserve);
+            }
         }
 
-        var crossThickness = Math.Min(BarThickness, Math.Max(0f, height - (float)padding.Vertical - BarInset));
-        var y = Math.Max(0f, height - (float)padding.Bottom - BarInset - crossThickness);
-        var mainLength = Math.Max(0f, width - (float)padding.Horizontal - (float)ReserveCornerSize);
-        return new RectangleF((float)padding.Left, y, mainLength, crossThickness);
+        return new RectangleF(left, top, width, height);
+    }
+
+    private RectangleF GetDefaultTrackRect(bool reserveArrows)
+    {
+        var body = GetDefaultBodyRect();
+        var slotCross = Orientation == Orientation.Vertical ? body.Width : body.Height;
+        var thickness = Math.Min(BarThickness, slotCross);
+        var inset = Math.Min(BarInset, Math.Max(0f, (slotCross - thickness) / 2f));
+        var crossStart = (Orientation == Orientation.Vertical ? body.X : body.Y) + inset;
+        var bodyLength = LengthOf(body);
+        var arrows = reserveArrows ? Math.Min(ArrowButtonLength, bodyLength / 2f) : 0f;
+        var start = StartOf(body) + arrows;
+        var length = Math.Max(0f, bodyLength - (2f * arrows));
+        return Orientation == Orientation.Vertical
+            ? new RectangleF(crossStart, start, thickness, length)
+            : new RectangleF(start, crossStart, length, thickness);
+    }
+
+    private RectangleF GetArrowButtonRect(bool increase)
+    {
+        var body = GetDefaultBodyRect();
+        var arrow = Math.Min(ArrowButtonLength, LengthOf(body) / 2f);
+        if (Orientation == Orientation.Vertical)
+        {
+            return new RectangleF(body.X, increase ? body.Bottom - arrow : body.Y, body.Width, arrow);
+        }
+
+        return new RectangleF(increase ? body.Right - arrow : body.X, body.Y, arrow, body.Height);
     }
 
     private RectangleF GetThumbRect(RectangleF track)
@@ -735,20 +879,23 @@ public class ScrollBar : VisualElement
         InvalidateVisual();
     }
 
-    // 翻一页并报告是否真的移动；停在边界时 ScrollTo 是空操作。
-    private bool PageOnce(bool increase)
+    // 走一步并报告是否真的移动；停在边界时 ScrollTo 是空操作。
+    private bool StepOnce(bool increase, bool small)
     {
         var before = Value;
-        ScrollTo(
-            Value + (increase ? PageStep : -PageStep),
-            increase ? ScrollBarScrollEventType.LargeIncrement : ScrollBarScrollEventType.LargeDecrement);
+        var step = small ? SmallStep : PageStep;
+        var eventType = small
+            ? (increase ? ScrollBarScrollEventType.SmallIncrement : ScrollBarScrollEventType.SmallDecrement)
+            : (increase ? ScrollBarScrollEventType.LargeIncrement : ScrollBarScrollEventType.LargeDecrement);
+        ScrollTo(Value + (increase ? step : -step), eventType);
         return Value != before;
     }
 
-    private void StartRepeat(bool increase)
+    private void StartRepeat(bool increase, bool small)
     {
         StopRepeat();
         _repeatIncreases = increase;
+        _repeatSmall = small;
         _repeatTimer = new System.Windows.Forms.Timer { Interval = RepeatStartDelayMilliseconds };
         _repeatTimer.Tick += OnRepeatTick;
         _repeatTimer.Start();
@@ -784,7 +931,7 @@ public class ScrollBar : VisualElement
             return false;
         }
 
-        if (!PageOnce(_repeatIncreases))
+        if (!StepOnce(_repeatIncreases, _repeatSmall))
         {
             // 已到边界：继续按住也产生不了新值。
             StopRepeat();
@@ -807,7 +954,7 @@ public class ScrollBar : VisualElement
         _repeatTimer = null;
     }
 
-    private void UpdateHover(PointF point) => SetHover(Inflate(GetTrackRect()).Contains(point));
+    private void UpdateHover(PointF point) => SetHover(HitTestContent(point));
 
     private void SetHover(bool hover)
     {

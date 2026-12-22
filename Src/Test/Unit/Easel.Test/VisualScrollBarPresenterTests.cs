@@ -9,7 +9,8 @@ namespace Easel.Test;
 
 /// <summary>
 /// The WPF-shaped scroll primitives of the HWND-free backend: <see cref="VC.ScrollBar"/> clamping, thumb drags,
-/// track paging, keyboard paging and templates, and <see cref="VC.ScrollContentPresenter"/> extent, offsets and clip.
+/// track positioning, arrow steps, keyboard paging and templates, and <see cref="VC.ScrollContentPresenter"/> extent,
+/// offsets and clip.
 /// </summary>
 [STATestClass]
 public sealed class VisualScrollBarPresenterTests
@@ -47,14 +48,14 @@ public sealed class VisualScrollBarPresenterTests
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        // 轨道 100、拇指 30（300/(700+300)）、行程 70；35 px 拖动是可用范围 700 的一半。
-        var start = bar.PointToSurface(new PointF(3f, 10f));
+        // 两端箭头各 12 px：轨道 76、拇指 24（300/(700+300) 小于下限）、行程 52。
+        var start = bar.PointToSurface(new PointF(3f, 20f));
         var move = bar.PointToSurface(new PointF(3f, 45f));
         surface.ProcessPointerDown(start, MouseButtons.Left);
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
 
-        Assert.AreEqual(350d, bar.Value, 0.6d);
+        Assert.AreEqual(25d * 700d / 52d, bar.Value, 0.6d);
     }
 
     [TestMethod]
@@ -72,18 +73,40 @@ public sealed class VisualScrollBarPresenterTests
         surface.Root = bar;
         Layout(surface, 200, 8);
 
-        // 轨道 200、拇指 60、行程 140；30 px 拖动是可用范围 700 的 150。
-        var start = bar.PointToSurface(new PointF(10f, 3f));
-        var move = bar.PointToSurface(new PointF(40f, 3f));
+        // 两端箭头各 12 px：轨道 176、拇指 52.8、行程 123.2。
+        var start = bar.PointToSurface(new PointF(30f, 3f));
+        var move = bar.PointToSurface(new PointF(60f, 3f));
         surface.ProcessPointerDown(start, MouseButtons.Left);
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
 
-        Assert.AreEqual(150d, bar.Value, 0.6d);
+        Assert.AreEqual(30d * 700d / 123.2d, bar.Value, 0.6d);
     }
 
     [TestMethod]
-    public void ScrollBar_TrackPressPagesWithoutStartingAThumbDrag()
+    public void ScrollBar_TrackPressCentersTheThumbAndContinuesAsDrag()
+    {
+        using var surface = CreateSurface(8, 100);
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300 };
+        surface.Root = bar;
+        Layout(surface, 8, 100);
+
+        // 轨道 y=12..88、拇指 24、行程 52；按在 y=65 应把拇指中心放到 65。
+        var press = bar.PointToSurface(new PointF(3f, 65f));
+        surface.ProcessPointerDown(press, MouseButtons.Left);
+        Assert.AreEqual((53d - 12d) * 700d / 52d, bar.Value, 0.6d,
+            "the track press centers the thumb at the pointer");
+
+        var move = bar.PointToSurface(new PointF(3f, 75f));
+        surface.ProcessPointerMove(move);
+        surface.ProcessPointerUp(move, MouseButtons.Left);
+
+        Assert.AreEqual((63d - 12d) * 700d / 52d, bar.Value, 0.6d,
+            "the same press continues as a thumb drag");
+    }
+
+    [TestMethod]
+    public void ScrollBar_ArrowPressesStepAndRepeatWhileHeld()
     {
         using var surface = CreateSurface(8, 100);
         var bar = new VC.ScrollBar
@@ -92,20 +115,26 @@ public sealed class VisualScrollBarPresenterTests
             Height = 100,
             Maximum = 700,
             ViewportSize = 300,
-            LargeChange = 150,
+            SmallChange = 16,
+            LargeChange = 100,
         };
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        var press = bar.PointToSurface(new PointF(3f, 80f));
-        surface.ProcessPointerDown(press, MouseButtons.Left);
-        Assert.AreEqual(150d, bar.Value, 0.6d, "a track press pages by LargeChange");
+        var increase = bar.PointToSurface(new PointF(3f, 94f));
+        surface.ProcessPointerDown(increase, MouseButtons.Left);
+        Assert.AreEqual(16d, bar.Value, 0.1d, "the arrow steps by SmallChange, not LargeChange");
 
-        var move = bar.PointToSurface(new PointF(3f, 90f));
-        surface.ProcessPointerMove(move);
-        surface.ProcessPointerUp(move, MouseButtons.Left);
+        var repeat = typeof(VC.ScrollBar).GetMethod("RepeatPageForTest", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.IsTrue((bool)repeat.Invoke(bar, null)!, "holding the arrow repeats the line step");
+        Assert.AreEqual(32d, bar.Value, 0.1d);
+        surface.ProcessPointerUp(increase, MouseButtons.Left);
 
-        Assert.AreEqual(150d, bar.Value, 0.6d, "moving after a track press does not scrub the thumb");
+        bar.Value = 700;
+        var decrease = bar.PointToSurface(new PointF(3f, 6f));
+        surface.ProcessPointerDown(decrease, MouseButtons.Left);
+        Assert.AreEqual(684d, bar.Value, 0.1d, "the decrease arrow steps back");
+        surface.ProcessPointerUp(decrease, MouseButtons.Left);
     }
 
     [TestMethod]
@@ -149,9 +178,9 @@ public sealed class VisualScrollBarPresenterTests
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        var normal = RenderPixel(surface, 8, 100, 3, 10);
+        var normal = RenderPixel(surface, 8, 100, 3, 20);
         surface.ProcessPointerMove(new PointF(3f, 50f));
-        var hovered = RenderPixel(surface, 8, 100, 3, 10);
+        var hovered = RenderPixel(surface, 8, 100, 3, 20);
 
         Assert.IsTrue(hovered.GetBrightness() > normal.GetBrightness() + 0.1f,
             "the thumb gets a highlight while the pointer is over its track");
@@ -165,8 +194,8 @@ public sealed class VisualScrollBarPresenterTests
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        var press = bar.PointToSurface(new PointF(3f, 10f));
-        var outside = bar.PointToSurface(new PointF(-20f, 10f));
+        var press = bar.PointToSurface(new PointF(3f, 20f));
+        var outside = bar.PointToSurface(new PointF(-20f, 20f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
         surface.ProcessPointerMove(outside);
 

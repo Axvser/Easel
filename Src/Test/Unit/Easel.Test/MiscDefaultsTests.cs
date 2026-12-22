@@ -34,7 +34,7 @@ public sealed class MiscDefaultsTests
         Assert.AreEqual(trackColor.ToArgb(), track.Background!.ApproximateColor.ToArgb(),
             "the track paints the control's TrackBrush");
 
-        var start = bar.PointToSurface(new PointF(3f, 10f));
+        var start = bar.PointToSurface(new PointF(3f, 20f));
         var move = bar.PointToSurface(new PointF(3f, 45f));
         surface.ProcessPointerDown(start, MouseButtons.Left);
         surface.ProcessPointerMove(move);
@@ -43,8 +43,45 @@ public sealed class MiscDefaultsTests
 
         var press = bar.PointToSurface(new PointF(3f, 80f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
-        Assert.AreEqual(500d, bar.Value, 0.6d, "a track press still pages");
+        Assert.AreEqual(700d, bar.Value, 0.6d, "a track press jumps the thumb toward the pointer");
         surface.ProcessPointerUp(press, MouseButtons.Left);
+
+        var decrease = bar.PointToSurface(new PointF(3f, 6f));
+        surface.ProcessPointerDown(decrease, MouseButtons.Left);
+        Assert.AreEqual(684d, bar.Value, 0.6d, "the top arrow steps by SmallChange");
+        surface.ProcessPointerUp(decrease, MouseButtons.Left);
+    }
+
+    [TestMethod]
+    public void ScrollBarDefaultTemplate_DrawsArrowButtonsAtBothEnds()
+    {
+        using var surface = new VisualHost { Size = new Size(120, 120), DpiScaleOverride = 1f };
+        var arrowColor = Color.FromArgb(0xFF, 0xEE, 0x22, 0x22);
+        var trackColor = Color.FromArgb(0xFF, 0x20, 0x40, 0x60);
+        using var bar = new VC.ScrollBar
+        {
+            Width = 12,
+            Height = 100,
+            Maximum = 700,
+            ViewportSize = 300,
+            ThumbBrush = new SolidColorBrush(arrowColor),
+            TrackBrush = new SolidColorBrush(trackColor),
+        };
+        surface.Root = bar;
+        Layout(surface, 120, 120);
+
+        using var bitmap = new Bitmap(120, 120);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            surface.RenderTo(graphics, new Size(120, 120));
+        }
+
+        var top = bar.PointToSurface(new PointF(6f, 6f));
+        var bottom = bar.PointToSurface(new PointF(6f, 94f));
+        var middle = bar.PointToSurface(new PointF(6f, 60f));
+        Assert.IsTrue(bitmap.GetPixel((int)top.X, (int)top.Y).R > 180, "the top arrow is painted");
+        Assert.IsTrue(bitmap.GetPixel((int)bottom.X, (int)bottom.Y).R > 180, "the bottom arrow is painted");
+        Assert.IsTrue(bitmap.GetPixel((int)middle.X, (int)middle.Y).B > 80, "the middle stays the track");
     }
 
     [TestMethod]
