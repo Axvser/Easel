@@ -97,11 +97,15 @@ child; the child should have a natural/fixed design size.
 
 - Default template: `PART_ScrollContentPresenter` in the star cell, `PART_HorizontalScrollBar`/`PART_VerticalScrollBar`
   in Auto tracks. Bars take their own space; they do not overlay content.
+- Defaults: `HorizontalScrollBarVisibility=Disabled`, `VerticalScrollBarVisibility=Auto` (same as
+  WPF/Avalonia/WinUI).
 - `Auto` shows a bar only when content exceeds the viewport; `Hidden` allows offset changes by wheel/keyboard
   without showing a bar; `Disabled` fixes the axis at offset 0 and constrains measurement where the content
   allows it.
 - Horizontal axis is **not constrained** while it can scroll (long text wraps at the viewport only when the
   horizontal axis is disabled).
+- A horizontal wheel scrolls horizontally; arrow keys scroll by a line, PageUp/PageDown by a page and Home/End to
+  the bounds. `IsScrollInputEnabled=false` turns off wheel and keyboard scrolling.
 - `CanContentScroll=true` with an `IScrollInfo` content delegates extent/offset/page/wheel to the content.
 - `IsExternalScroll`/`SetExternalOffset` is for camera hosts; the presenter reports the range but does not
   translate the content.

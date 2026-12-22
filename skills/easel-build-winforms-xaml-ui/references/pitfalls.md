@@ -52,8 +52,8 @@ tracks; a star cell fills available space.
 **A `Canvas` collapses to zero height in a `StackPanel`.** Canvas does not size to children; give it a size or
 put it in a star track.
 
-**A horizontal `ScrollViewer` makes long text unwrapped.** The horizontal axis is unbounded while it can scroll.
-Set `HorizontalScrollBarVisibility="Disabled"` when text should wrap at the viewport.
+**Enabling horizontal scrolling makes long text unwrapped.** The horizontal axis is unbounded while it can
+scroll. Use `HorizontalScrollBarVisibility="Disabled"` (the default) when text should wrap at the viewport.
 
 **A `ScrollViewer` inside an Auto-sized popup stretches to the whole available width.** Its desired size comes
 from the presenter content (+ Padding); do not put a star-sized Grid directly as inline content in an Auto
