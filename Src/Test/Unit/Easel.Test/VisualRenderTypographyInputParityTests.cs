@@ -254,7 +254,7 @@ public sealed class VisualRenderTypographyInputParityTests
             TargetType = typeof(VC.ScrollBar),
         };
 
-        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300, Template = template };
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300, Template = template };
         surface.Root = bar;
         Layout(surface, 16, 100);
 
@@ -288,7 +288,7 @@ public sealed class VisualRenderTypographyInputParityTests
             TargetType = typeof(VC.ScrollBar),
         };
 
-        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300, Template = template };
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300, Template = template };
         surface.Root = bar;
         Layout(surface, 16, 100);
 

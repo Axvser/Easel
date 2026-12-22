@@ -11,9 +11,10 @@ namespace Easel.Visuals.Controls;
 /// <summary>A single-axis scroll bar with a draggable thumb, an auto-repeating track and keyboard paging.</summary>
 /// <remarks>
 /// <para>
-/// <see cref="Value"/> is clamped to <see cref="Minimum"/> through <see cref="Maximum"/> minus
-/// <see cref="ViewportSize"/>; when <see cref="ViewportSize"/> is zero the whole <see cref="Maximum"/> is scrollable.
-/// That is the viewport model: <see cref="Maximum"/> is the extent and <see cref="ViewportSize"/> is its visible part.
+/// <see cref="Maximum"/> is the largest <see cref="Value"/> the bar can reach, matching WPF and Avalonia scroll bars;
+/// a <see cref="ScrollViewer"/> sets it to the content extent minus the viewport. <see cref="ViewportSize"/> is the
+/// visible length and only sizes the thumb: <c>trackLength * ViewportSize / (Maximum - Minimum + ViewportSize)</c>.
+/// A non-positive <see cref="ViewportSize"/> fills the track with the thumb.
 /// </para>
 /// <para>
 /// Without a <see cref="Template"/> the bar paints a rounded thumb in the current theme. A template is applied with
@@ -48,17 +49,17 @@ public class ScrollBar : VisualElement
         nameof(Minimum), typeof(double), typeof(ScrollBar),
         new PropertyMetadata(0d) { AffectsRender = true });
 
-    /// <summary>The full extent of the scrolled content.</summary>
+    /// <summary>The largest value the bar can reach.</summary>
     public static readonly DependencyProperty MaximumProperty = DependencyProperty.Register(
         nameof(Maximum), typeof(double), typeof(ScrollBar),
         new PropertyMetadata(0d) { AffectsRender = true });
 
-    /// <summary>The current scroll offset, clamped into the scrollable range.</summary>
+    /// <summary>The current scroll offset, clamped between <see cref="Minimum"/> and <see cref="Maximum"/>.</summary>
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
         nameof(Value), typeof(double), typeof(ScrollBar),
         new PropertyMetadata(0d) { AffectsRender = true });
 
-    /// <summary>The visible length of the extent, which sizes the thumb and shortens the scrollable range.</summary>
+    /// <summary>The visible length of the scrolled content, which sizes the thumb.</summary>
     public static readonly DependencyProperty ViewportSizeProperty = DependencyProperty.Register(
         nameof(ViewportSize), typeof(double), typeof(ScrollBar),
         new PropertyMetadata(0d) { AffectsRender = true });
@@ -154,21 +155,21 @@ public class ScrollBar : VisualElement
         set => SetValue(MinimumProperty, value);
     }
 
-    /// <summary>The full extent of the scrolled content.</summary>
+    /// <summary>The largest value the bar can reach.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty)!;
         set => SetValue(MaximumProperty, value);
     }
 
-    /// <summary>The current scroll offset, clamped into the scrollable range.</summary>
+    /// <summary>The current scroll offset, clamped between <see cref="Minimum"/> and <see cref="Maximum"/>.</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty)!;
         set => SetValue(ValueProperty, ClampValue(value));
     }
 
-    /// <summary>The visible length of the extent, which sizes the thumb and shortens the scrollable range.</summary>
+    /// <summary>The visible length of the scrolled content, which sizes the thumb.</summary>
     public double ViewportSize
     {
         get => (double)GetValue(ViewportSizeProperty)!;
@@ -347,8 +348,7 @@ public class ScrollBar : VisualElement
             }
         }
         else if (ReferenceEquals(e.Property, MinimumProperty)
-                 || ReferenceEquals(e.Property, MaximumProperty)
-                 || ReferenceEquals(e.Property, ViewportSizeProperty))
+                 || ReferenceEquals(e.Property, MaximumProperty))
         {
             CoerceValue();
             if (HasTemplatedThumb)
@@ -356,6 +356,11 @@ public class ScrollBar : VisualElement
                 InvalidateArrange();
                 _templateRoot?.InvalidateArrange();
             }
+        }
+        else if (ReferenceEquals(e.Property, ViewportSizeProperty) && HasTemplatedThumb)
+        {
+            InvalidateArrange();
+            _templateRoot?.InvalidateArrange();
         }
         else if (ReferenceEquals(e.Property, IsEnabledProperty) && !IsEnabled)
         {
@@ -453,14 +458,12 @@ public class ScrollBar : VisualElement
         args.Handled = true;
     }
 
-    // 翻一页并保留拇指拖动；只有值真的移动才启动连发。
+    // 轨道按下只翻页并连发，不像拇指那样拿起拖动；只有值真的移动才启动连发。
     private void BeginPagePress(PointF point, bool increase)
     {
         Focus();
         UpdateHover(point);
-        var moved = PageOnce(increase);
-        BeginDrag(point);
-        if (moved)
+        if (PageOnce(increase))
         {
             StartRepeat(increase);
         }
@@ -669,34 +672,26 @@ public class ScrollBar : VisualElement
             : new RectangleF(start, track.Y, thumbLength, track.Height);
     }
 
-    // 拇指长度取「视口 / 总范围」；视口未知（0）时按整条轨道画，表示没有可滚动的余量。
+    // 与 WPF Track 同一公式：thumb = trackLength * ViewportSize / (Maximum - Minimum + ViewportSize)。
+    // 视口未知（0）时按整条轨道画，表示没有可滚动的余量。
     private float ThumbRatio()
     {
-        var extent = Math.Max(0d, EffectiveExtentMaximum - EffectiveMinimum);
-        if (extent <= 0d)
+        var range = Math.Max(0d, EffectiveMaximum - EffectiveMinimum);
+        var viewport = XamlMath.IsFinite(ViewportSize) ? Math.Max(0d, ViewportSize) : 0d;
+        if (viewport <= 0d)
         {
             return 1f;
         }
 
-        var viewport = XamlMath.IsFinite(ViewportSize) ? Math.Max(0d, ViewportSize) : 0d;
-        return viewport <= 0d ? 1f : (float)XamlMath.Clamp(viewport / extent, 0d, 1d);
+        var total = range + viewport;
+        return total <= 0d ? 1f : (float)XamlMath.Clamp(viewport / total, 0d, 1d);
     }
 
     private double EffectiveMinimum
         => XamlMath.IsFinite(Minimum) ? Minimum : 0d;
 
-    private double EffectiveExtentMaximum
-        => XamlMath.IsFinite(Maximum) ? Math.Max(EffectiveMinimum, Maximum) : EffectiveMinimum;
-
     private double EffectiveMaximum
-    {
-        get
-        {
-            var extentMaximum = EffectiveExtentMaximum;
-            var viewport = XamlMath.IsFinite(ViewportSize) ? Math.Max(0d, ViewportSize) : 0d;
-            return viewport > 0d ? Math.Max(EffectiveMinimum, extentMaximum - viewport) : extentMaximum;
-        }
-    }
+        => XamlMath.IsFinite(Maximum) ? Math.Max(EffectiveMinimum, Maximum) : EffectiveMinimum;
 
     private double PageStep
         => LargeChange > 0d ? LargeChange : ViewportSize > 0d ? ViewportSize : 1d;

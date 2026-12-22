@@ -26,8 +26,9 @@ namespace Easel.Visuals.Controls;
 /// gestures through <see cref="ScrollOffsetRequested"/>.
 /// </para>
 /// <para>
-/// A wheel turn scrolls vertically unless <see cref="Keys.Shift"/> is held (or only horizontal scrolling is
-/// possible). Page/Home/End move the vertical offset while the viewer has logical focus.
+/// A wheel turn scrolls vertically unless the wheel is horizontal, <see cref="Keys.Shift"/> is held, or only
+/// horizontal scrolling is possible. Arrow keys move by a line, PageUp/PageDown by a page, and Home/End jump to the
+/// bounds while the viewer has logical focus.
 /// </para>
 /// </remarks>
 public class ScrollViewer : ContentControl
@@ -49,10 +50,10 @@ public class ScrollViewer : ContentControl
         nameof(IsScrollInputEnabled), typeof(bool), typeof(ScrollViewer),
         new PropertyMetadata(true) { AffectsRender = false });
 
-    /// <summary>When the horizontal scrollbar is shown.</summary>
+    /// <summary>When the horizontal scrollbar is shown; disabled by default like WPF, Avalonia and WinUI.</summary>
     public static readonly DependencyProperty HorizontalScrollBarVisibilityProperty = DependencyProperty.Register(
         nameof(HorizontalScrollBarVisibility), typeof(ScrollBarVisibility), typeof(ScrollViewer),
-        new PropertyMetadata(ScrollBarVisibility.Auto) { AffectsMeasure = true, AffectsRender = false });
+        new PropertyMetadata(ScrollBarVisibility.Disabled) { AffectsMeasure = true, AffectsRender = false });
 
     /// <summary>When the vertical scrollbar is shown.</summary>
     public static readonly DependencyProperty VerticalScrollBarVisibilityProperty = DependencyProperty.Register(
@@ -353,7 +354,7 @@ public class ScrollViewer : ContentControl
             return;
         }
 
-        var horizontal = (args.Modifiers & Keys.Shift) != 0;
+        var horizontal = args.IsHorizontal || (args.Modifiers & Keys.Shift) != 0;
         if (!horizontal && MaxVerticalOffset <= 0f && MaxHorizontalOffset > 0f)
         {
             // 只有横向可滚时不必再按住 Shift，滚轮直接横移。
@@ -374,15 +375,17 @@ public class ScrollViewer : ContentControl
                 return;
             }
 
+            // 横向滚轮正增量向右；Shift+纵向滚轮正增量向上，换成向左。
+            var scrollRight = args.IsHorizontal ? args.Delta > 0 : args.Delta < 0;
             for (var index = 0; index < notches; index++)
             {
-                if (args.Delta > 0)
+                if (scrollRight)
                 {
-                    info.MouseWheelLeft();
+                    info.MouseWheelRight();
                 }
                 else
                 {
-                    info.MouseWheelRight();
+                    info.MouseWheelLeft();
                 }
             }
         }
@@ -412,13 +415,29 @@ public class ScrollViewer : ContentControl
     /// <inheritdoc />
     protected override void OnKeyDown(VisualKeyEventArgs args)
     {
-        if (_externalScroll || EffectiveScrollInfo is not { } info)
+        if (!IsScrollInputEnabled || _externalScroll || EffectiveScrollInfo is not { } info)
         {
             return;
         }
 
         switch (args.KeyCode)
         {
+            case Keys.Up:
+                info.LineUp();
+                args.Handled = true;
+                break;
+            case Keys.Down:
+                info.LineDown();
+                args.Handled = true;
+                break;
+            case Keys.Left:
+                info.LineLeft();
+                args.Handled = true;
+                break;
+            case Keys.Right:
+                info.LineRight();
+                args.Handled = true;
+                break;
             case Keys.PageUp:
                 info.PageUp();
                 args.Handled = true;
@@ -580,12 +599,11 @@ public class ScrollViewer : ContentControl
             if (_horizontalBar is { } horizontal)
             {
                 horizontal.Minimum = 0d;
-                horizontal.Maximum = extentWidth;
+                horizontal.Maximum = Math.Max(0d, extentWidth - viewportWidth);
                 horizontal.ViewportSize = viewportWidth;
                 horizontal.SmallChange = SmallStep;
                 horizontal.LargeChange = Math.Max(1d, viewportWidth);
                 horizontal.Value = _externalScroll ? _externalHorizontalOffset : (float)info.HorizontalOffset;
-                horizontal.ReserveCornerSize = 0d;
                 var target = horizontalVisible ? XamlVisibility.Visible : XamlVisibility.Collapsed;
                 if (horizontal.Visibility != target)
                 {
@@ -597,12 +615,11 @@ public class ScrollViewer : ContentControl
             if (_verticalBar is { } vertical)
             {
                 vertical.Minimum = 0d;
-                vertical.Maximum = extentHeight;
+                vertical.Maximum = Math.Max(0d, extentHeight - viewportHeight);
                 vertical.ViewportSize = viewportHeight;
                 vertical.SmallChange = SmallStep;
                 vertical.LargeChange = Math.Max(1d, viewportHeight);
                 vertical.Value = _externalScroll ? _externalVerticalOffset : (float)info.VerticalOffset;
-                vertical.ReserveCornerSize = 0d;
                 var target = verticalVisible ? XamlVisibility.Visible : XamlVisibility.Collapsed;
                 if (vertical.Visibility != target)
                 {

@@ -50,7 +50,7 @@ public sealed class VisualScrollBarRepeatTests
         var press = bar.PointToSurface(new PointF(3f, 95f));
         surface.ProcessPointerDown(press, MouseButtons.Left);
 
-        Assert.AreEqual(700d, bar.Value, 0.6d, "the first page clamps to Maximum - ViewportSize");
+        Assert.AreEqual(700d, bar.Value, 0.6d, "the first page clamps to Maximum");
         Assert.IsTrue(IsRepeatActive(bar), "the clamped page still started the timer");
 
         Assert.IsFalse(RepeatOnce(bar), "a repeat at the bound produces no new value");
@@ -159,7 +159,7 @@ public sealed class VisualScrollBarRepeatTests
     {
         Width = 8,
         Height = 100,
-        Maximum = 1000,
+        Maximum = 700,
         ViewportSize = 300,
         LargeChange = 100,
     };

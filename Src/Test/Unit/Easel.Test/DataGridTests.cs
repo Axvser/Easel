@@ -311,7 +311,8 @@ public sealed class DataGridTests
         Assert.AreEqual(200d, grid.Columns[0].Width, 0.6d, "the header drag sets the column width");
         Render(host, 252, 140);
         Assert.AreEqual(Easel.Controls.Visibility.Visible, bar.Visibility, "the widened columns no longer fit");
-        Assert.AreEqual(300d, bar.Maximum, 0.6d, "the extent includes both columns");
+        Assert.AreEqual(300d - rowsPart.Bounds.Width, bar.Maximum, 0.6d,
+            "the bar's Maximum is the horizontal scroll range: both columns minus the viewport");
         Assert.AreEqual(rowsPart.Bounds.Width, bar.ViewportSize, 0.6d,
             "the viewport is the rows part, excluding the vertical-bar column");
         Assert.AreEqual(0, grid.GetColumnIndexAt(new PointF(150f, 10f)), "the widened first column covers x=150");

@@ -75,7 +75,12 @@ public sealed class VirtualizingPanelTests
     public void HorizontalOrientationRealizesColumns()
     {
         var items = Enumerable.Range(0, 100).Select(static index => (object)index).ToList();
-        using var viewer = new VC.ScrollViewer { Width = 100, Height = 100 };
+        using var viewer = new VC.ScrollViewer
+        {
+            Width = 100,
+            Height = 100,
+            HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto,
+        };
         using var panel = new VC.VirtualizingStackPanel
         {
             Orientation = System.Windows.Forms.Orientation.Horizontal,

@@ -2108,7 +2108,7 @@ public class DataGrid : TemplatedControl
         try
         {
             _scrollBar.Minimum = 0d;
-            _scrollBar.Maximum = extent;
+            _scrollBar.Maximum = max;
             _scrollBar.ViewportSize = _viewportHeight;
             _scrollBar.SmallChange = rowHeight;
             _scrollBar.LargeChange = Math.Max(rowHeight, _viewportHeight);
@@ -2143,7 +2143,7 @@ public class DataGrid : TemplatedControl
         try
         {
             _horizontalScrollBar.Minimum = 0d;
-            _horizontalScrollBar.Maximum = _extentWidth;
+            _horizontalScrollBar.Maximum = max;
             _horizontalScrollBar.ViewportSize = _contentWidth;
             _horizontalScrollBar.SmallChange = 16d;
             _horizontalScrollBar.LargeChange = Math.Max(1d, _contentWidth);

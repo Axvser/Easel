@@ -1283,7 +1283,7 @@ public class VisualHost : System.Windows.Forms.Control
     public bool ProcessPointerHWheel(PointF point, int delta)
     {
         point = ToLogical(point);
-        var target = FindElementAt(point);
+        var target = ResolveInputTarget(FindElementAt(point));
         var args = new VisualPointerEventArgs(
             point, _buttons, MouseButtons.None, 1, delta, ModifierKeys, isHorizontal: true);
         target?.RaisePointerWheel(args);

@@ -15,14 +15,14 @@ namespace Easel.Test;
 public sealed class VisualScrollBarPresenterTests
 {
     [TestMethod]
-    public void ScrollBar_ClampsValueToTheViewportRange()
+    public void ScrollBar_ClampsValueToTheRangeAndSizesTheThumbFromTheViewport()
     {
-        using var bar = new VC.ScrollBar { Maximum = 600, ViewportSize = 200 };
+        using var bar = new VC.ScrollBar { Maximum = 400 };
         var changes = 0;
         bar.ValueChanged += (_, _) => changes++;
 
         bar.Value = 1000;
-        Assert.AreEqual(400d, bar.Value, 0.001d, "Maximum - ViewportSize caps the offset");
+        Assert.AreEqual(400d, bar.Value, 0.001d, "Maximum is the largest Value");
 
         var before = changes;
         bar.Value = 5000;
@@ -33,10 +33,7 @@ public sealed class VisualScrollBarPresenterTests
         Assert.AreEqual(400d, bar.Value, 0.001d, "the value stays inside the new range");
 
         bar.ViewportSize = 400;
-        Assert.AreEqual(200d, bar.Value, 0.001d, "a larger viewport shortens the range and re-clamps Value");
-
-        bar.ViewportSize = 0;
-        Assert.AreEqual(200d, bar.Value, 0.001d, "without a viewport the whole maximum is scrollable");
+        Assert.AreEqual(400d, bar.Value, 0.001d, "ViewportSize sizes the thumb without clamping Value");
 
         bar.Maximum = 100;
         Assert.AreEqual(100d, bar.Value, 0.001d, "the value follows a shrinking maximum");
@@ -46,11 +43,11 @@ public sealed class VisualScrollBarPresenterTests
     public void ScrollBar_DragMovesTheThumbAndTheValue()
     {
         using var surface = CreateSurface(8, 100);
-        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300 };
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300 };
         surface.Root = bar;
         Layout(surface, 8, 100);
 
-        // 轨道 100、拇指 30（300/1000）、行程 70；35 px 拖动是可用范围 700 的一半。
+        // 轨道 100、拇指 30（300/(700+300)）、行程 70；35 px 拖动是可用范围 700 的一半。
         var start = bar.PointToSurface(new PointF(3f, 10f));
         var move = bar.PointToSurface(new PointF(3f, 45f));
         surface.ProcessPointerDown(start, MouseButtons.Left);
@@ -69,7 +66,7 @@ public sealed class VisualScrollBarPresenterTests
             Orientation = Orientation.Horizontal,
             Width = 200,
             Height = 8,
-            Maximum = 1000,
+            Maximum = 700,
             ViewportSize = 300,
         };
         surface.Root = bar;
@@ -86,14 +83,14 @@ public sealed class VisualScrollBarPresenterTests
     }
 
     [TestMethod]
-    public void ScrollBar_TrackPressPagesThenContinuesAsTheSameDrag()
+    public void ScrollBar_TrackPressPagesWithoutStartingAThumbDrag()
     {
         using var surface = CreateSurface(8, 100);
         var bar = new VC.ScrollBar
         {
             Width = 8,
             Height = 100,
-            Maximum = 1000,
+            Maximum = 700,
             ViewportSize = 300,
             LargeChange = 150,
         };
@@ -108,7 +105,7 @@ public sealed class VisualScrollBarPresenterTests
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
 
-        Assert.AreEqual(250d, bar.Value, 0.6d, "the paging press keeps the gesture, so the same drag moves the thumb");
+        Assert.AreEqual(150d, bar.Value, 0.6d, "moving after a track press does not scrub the thumb");
     }
 
     [TestMethod]
@@ -119,7 +116,7 @@ public sealed class VisualScrollBarPresenterTests
         {
             Width = 8,
             Height = 100,
-            Maximum = 1000,
+            Maximum = 700,
             ViewportSize = 300,
             LargeChange = 100,
             SmallChange = 16,
@@ -148,7 +145,7 @@ public sealed class VisualScrollBarPresenterTests
     public void ScrollBar_ThumbBrightensUnderThePointer()
     {
         using var surface = CreateSurface(8, 100);
-        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300 };
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300 };
         surface.Root = bar;
         Layout(surface, 8, 100);
 
@@ -164,7 +161,7 @@ public sealed class VisualScrollBarPresenterTests
     public void ScrollBar_ReleaseOutsideTheBarSchedulesARepaint()
     {
         using var surface = CreateSurface(8, 100);
-        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300 };
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300 };
         surface.Root = bar;
         Layout(surface, 8, 100);
 
@@ -204,7 +201,7 @@ public sealed class VisualScrollBarPresenterTests
         {
             Width = 8,
             Height = 100,
-            Maximum = 1000,
+            Maximum = 700,
             ViewportSize = 300,
             ReserveCornerSize = 8,
         };
@@ -220,7 +217,7 @@ public sealed class VisualScrollBarPresenterTests
     public void ScrollBar_TemplatePartsPositionTheThumb()
     {
         using var surface = CreateSurface(8, 100);
-        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 1000, ViewportSize = 300 };
+        var bar = new VC.ScrollBar { Width = 8, Height = 100, Maximum = 700, ViewportSize = 300 };
         VC.Border? thumb = null;
         var template = new VisualControlTemplate(scope =>
         {
@@ -247,7 +244,7 @@ public sealed class VisualScrollBarPresenterTests
         Assert.AreSame(thumb, partThumb);
         Assert.AreSame(bar, partThumb!.TemplatedParent, "the template tree points at the bar");
 
-        Assert.AreEqual(30f, partThumb.Bounds.Height, 0.5f, "the thumb is 300/1000 of the 100 px track");
+        Assert.AreEqual(30f, partThumb.Bounds.Height, 0.5f, "the thumb is 300/(700+300) of the 100 px track");
         Assert.AreEqual(0f, partThumb.Bounds.Y, 0.5f);
 
         bar.Value = 350;

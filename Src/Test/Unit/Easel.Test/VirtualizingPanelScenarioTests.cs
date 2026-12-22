@@ -242,7 +242,12 @@ public sealed class VirtualizingPanelScenarioTests
     [TestMethod]
     public void HorizontalOrientationWindowsAColumnRange()
     {
-        using var viewer = new VC.ScrollViewer { Width = ViewportWidth, Height = ViewportHeight };
+        using var viewer = new VC.ScrollViewer
+        {
+            Width = ViewportWidth,
+            Height = ViewportHeight,
+            HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto,
+        };
         using var panel = new VC.VirtualizingStackPanel
         {
             Orientation = Orientation.Horizontal,

@@ -17,7 +17,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_ExposesHorizontalOffsetsAndMovesContent()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         var content = new VC.Border { Width = 600, Height = 100, Padding = XamlThickness.Empty };
         view.Content = content;
         surface.Root = view;
@@ -38,7 +38,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_AutoBarsSettleAfterTheFirstLayout()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Border { Width = 600, Height = 100, Padding = XamlThickness.Empty };
         surface.Root = view;
 
@@ -63,7 +63,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_FollowsChildSizeChanges()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         var content = new VC.Border { Width = 400, Height = 80, Padding = XamlThickness.Empty };
         view.Content = content;
         surface.Root = view;
@@ -80,14 +80,15 @@ public sealed class VisualScrollViewerTests
 
         Assert.AreEqual(300f, view.ExtentWidth, 0.5f);
         Assert.AreEqual(400f, view.ExtentHeight, 0.5f);
-        Assert.AreEqual(400d, view.VerticalScrollBar!.Maximum, 0.5d);
+        Assert.AreEqual(view.MaxVerticalOffset, view.VerticalScrollBar!.Maximum, 0.5d,
+            "the bar's Maximum is extent minus viewport, like a WPF ScrollBar");
     }
 
     [TestMethod]
     public void ScrollViewer_WheelScrollsHorizontallyWhenNothingScrollsVertically()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Border { Width = 600, Height = 80, Padding = XamlThickness.Empty };
         surface.Root = view;
         Layout(surface, 240, 160);
@@ -103,7 +104,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_DragsBothThumbsWithPointerCapture()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Canvas { Width = 600, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
@@ -131,11 +132,17 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_HandlesPageAndBoundaryKeys()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Canvas { Width = 190, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
         Assert.IsTrue(surface.FocusElement(view), "the viewer takes logical focus for keyboard paging");
+
+        surface.ProcessKeyDown(Keys.Down);
+        Assert.AreEqual(16f, view.VerticalOffset, 0.1f, "Down moves one line");
+
+        surface.ProcessKeyDown(Keys.Up);
+        Assert.AreEqual(0f, view.VerticalOffset, 0.1f, "Up returns one line");
 
         surface.ProcessKeyDown(Keys.PageDown);
         Assert.AreEqual(100f, view.VerticalOffset, 0.1f, "PageDown moves by one viewport");
@@ -151,7 +158,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_BringsAnElementIntoViewOnBothAxes()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         var content = new VC.Canvas { Width = 600, Height = 600 };
         var target = new VC.Border { Width = 40, Height = 40, Padding = XamlThickness.Empty };
         VC.Canvas.SetLeft(target, 500);
@@ -178,7 +185,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_MeasuresStarContentAtItsNaturalHeight()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
 
         // 单星号行的 Grid 只有拿到「不设限」的高度才会报告内容高度；按 0 量会把高度量没了，
         // 滚动条因此永远不出现。
@@ -196,7 +203,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_ScrollBarAreaHitsTheViewerInsteadOfItsContent()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
 
         // 内容自己会处理按下（TextBox/列表都是这样），滚动条又是画出来的；命中阶段必须先把
         // 拇指那一条判给 viewer，否则内容吃掉按下，拇指拖不动。
@@ -213,7 +220,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_ContentInsideTheViewportStillTakesThePress()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         var text = new VC.TextBox { Width = 200, Height = 600 };
         view.Content = text;
         surface.Root = view;
@@ -227,10 +234,10 @@ public sealed class VisualScrollViewerTests
     }
 
     [TestMethod]
-    public void ScrollViewer_TrackPressContinuesAsTheSameDrag()
+    public void ScrollViewer_TrackPressPagesWithoutScrubbing()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Canvas { Width = 190, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
@@ -241,15 +248,15 @@ public sealed class VisualScrollViewerTests
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
 
-        Assert.IsTrue(view.VerticalOffset > 150f,
-            "the press that paged the track keeps the gesture, so the same drag moves the thumb");
+        Assert.AreEqual(100f, view.VerticalOffset, 0.6f,
+            "a track press pages once and moving afterwards does not scrub the thumb");
     }
 
     [TestMethod]
     public void ScrollViewer_ScrollBarCornerIsNotShared()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Canvas { Width = 600, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
@@ -264,7 +271,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_ThumbBrightensUnderThePointer()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         view.Content = new VC.Canvas { Width = 190, Height = 1000 };
         surface.Root = view;
         Layout(surface, 240, 160);
@@ -290,7 +297,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_UsesCustomTemplateParts()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
         VC.ScrollContentPresenter? presenter = null;
         VC.ScrollBar? verticalBar = null;
 
@@ -333,7 +340,7 @@ public sealed class VisualScrollViewerTests
     public void ScrollViewer_CanContentScrollUsesTheContentsScrollInfo()
     {
         using var surface = CreateSurface(240, 160);
-        var view = new VC.ScrollViewer { Width = 200, Height = 100, CanContentScroll = true };
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto, CanContentScroll = true };
         var content = new LogicalScroller();
         view.Content = content;
         surface.Root = view;
@@ -341,7 +348,8 @@ public sealed class VisualScrollViewerTests
 
         Assert.AreEqual(100f, view.ExtentHeight, 0.5f, "the content reports logical units");
         Assert.AreEqual(10f, view.ViewportHeight, 0.5f);
-        Assert.AreEqual(100d, view.VerticalScrollBar!.Maximum, 0.5d);
+        Assert.AreEqual(90d, view.VerticalScrollBar!.Maximum, 0.5d, "Maximum is extent minus viewport");
+        Assert.AreEqual(10d, view.VerticalScrollBar.ViewportSize, 0.5d);
 
         view.VerticalOffset = 30f;
         Assert.AreEqual(30d, content.VerticalOffset, 0.5d);
@@ -353,6 +361,116 @@ public sealed class VisualScrollViewerTests
         surface.FocusElement(view);
         surface.ProcessKeyDown(Keys.PageDown);
         Assert.AreEqual(43d, content.VerticalOffset, 0.5d, "PageDown uses the content's page step");
+    }
+
+    [TestMethod]
+    public void ScrollViewer_DefaultsToDisabledHorizontalAndAutoVertical()
+    {
+        using var surface = CreateSurface(240, 160);
+        using var view = new VC.ScrollViewer { Width = 200, Height = 100 };
+        Assert.AreEqual(VC.ScrollBarVisibility.Disabled, view.HorizontalScrollBarVisibility,
+            "horizontal scrolling is disabled by default, like WPF, Avalonia and WinUI");
+        Assert.AreEqual(VC.ScrollBarVisibility.Auto, view.VerticalScrollBarVisibility);
+
+        view.Content = new VC.Border { Width = 600, Height = 50, Padding = XamlThickness.Empty };
+        surface.Root = view;
+        Layout(surface, 240, 160);
+
+        Assert.AreEqual(Easel.Controls.Visibility.Collapsed, view.HorizontalScrollBar!.Visibility);
+        Assert.AreEqual(0f, view.HorizontalOffset, 0.1f);
+    }
+
+    [TestMethod]
+    public void ScrollViewer_ShowsHorizontalBarForWideContentInAStarGrid()
+    {
+        using var surface = CreateSurface(360, 260);
+        var view = new VC.ScrollViewer
+        {
+            Width = 300,
+            Height = 200,
+            HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = VC.ScrollBarVisibility.Auto,
+        };
+        var grid = new VC.Grid();
+        grid.Add(new VC.Border { Width = 600, Height = 50, Padding = XamlThickness.Empty });
+        view.Content = grid;
+        surface.Root = view;
+        Layout(surface, 360, 260);
+
+        Assert.IsGreaterThan(0f, view.MaxHorizontalOffset,
+            "a wide child in a star grid makes the horizontal axis scroll, like WPF measuring star as auto");
+        Assert.AreEqual(Easel.Controls.Visibility.Visible, view.HorizontalScrollBar!.Visibility);
+        Assert.AreEqual(Easel.Controls.Visibility.Collapsed, view.VerticalScrollBar!.Visibility);
+    }
+
+    [TestMethod]
+    public void ScrollViewer_HorizontalWheelScrollsTheHorizontalAxis()
+    {
+        using var surface = CreateSurface(240, 160);
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
+        view.Content = new VC.Border { Width = 600, Height = 80, Padding = XamlThickness.Empty };
+        surface.Root = view;
+        Layout(surface, 240, 160);
+
+        var point = view.PointToSurface(new PointF(50f, 50f));
+        surface.ProcessPointerHWheel(point, 120);
+        Assert.IsTrue(view.HorizontalOffset > 0f, "a right horizontal wheel turn scrolls right");
+        Assert.AreEqual(0f, view.VerticalOffset, 0.1f);
+
+        var before = view.HorizontalOffset;
+        surface.ProcessPointerHWheel(point, -120);
+        Assert.IsTrue(view.HorizontalOffset < before, "a left horizontal wheel turn scrolls left");
+    }
+
+    [TestMethod]
+    public void ScrollViewer_IgnoresWheelAndKeysWhenScrollInputIsDisabled()
+    {
+        using var surface = CreateSurface(240, 160);
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto, IsScrollInputEnabled = false };
+        view.Content = new VC.Canvas { Width = 190, Height = 1000 };
+        surface.Root = view;
+        Layout(surface, 240, 160);
+
+        surface.ProcessPointerWheel(view.PointToSurface(new PointF(50f, 50f)), -120);
+        Assert.AreEqual(0f, view.VerticalOffset, 0.1f, "the wheel is ignored");
+
+        surface.FocusElement(view);
+        surface.ProcessKeyDown(Keys.PageDown);
+        surface.ProcessKeyDown(Keys.Down);
+        Assert.AreEqual(0f, view.VerticalOffset, 0.1f, "keyboard scrolling is ignored");
+    }
+
+    [TestMethod]
+    public void ScrollViewer_KeepsATemplatesReservedCornerSize()
+    {
+        using var surface = CreateSurface(240, 160);
+        var view = new VC.ScrollViewer { Width = 200, Height = 100, HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto };
+        VC.ScrollBar? verticalBar = null;
+        view.Template = new VisualControlTemplate(scope =>
+        {
+            var root = new VC.Grid();
+            var presenter = new VC.ScrollContentPresenter { Name = "PART_ScrollContentPresenter" };
+            verticalBar = new VC.ScrollBar
+            {
+                Name = "PART_VerticalScrollBar",
+                Orientation = Orientation.Vertical,
+                ReserveCornerSize = 12,
+            };
+            scope.Register("PART_ScrollContentPresenter", presenter);
+            scope.Register("PART_VerticalScrollBar", verticalBar);
+            root.Add(presenter);
+            root.Add(verticalBar);
+            return root;
+        })
+        {
+            TargetType = typeof(VC.ScrollViewer),
+        };
+        view.Content = new VC.Canvas { Width = 200, Height = 1000 };
+        surface.Root = view;
+        Layout(surface, 240, 160);
+
+        Assert.AreEqual(12d, verticalBar!.ReserveCornerSize, 0.001d,
+            "a template bar's reserved corner is its own setting");
     }
 
     private sealed class LogicalScroller : VisualElement, VC.IScrollInfo

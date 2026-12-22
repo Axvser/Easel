@@ -19,7 +19,7 @@ public sealed class MiscDefaultsTests
         {
             Width = 8,
             Height = 100,
-            Maximum = 1000,
+            Maximum = 700,
             ViewportSize = 300,
             LargeChange = 150,
             TrackBrush = new SolidColorBrush(trackColor),
@@ -34,17 +34,17 @@ public sealed class MiscDefaultsTests
         Assert.AreEqual(trackColor.ToArgb(), track.Background!.ApproximateColor.ToArgb(),
             "the track paints the control's TrackBrush");
 
-        var press = bar.PointToSurface(new PointF(3f, 80f));
-        surface.ProcessPointerDown(press, MouseButtons.Left);
-        Assert.AreEqual(150d, bar.Value, 0.6d, "a track press still pages");
-        surface.ProcessPointerUp(press, MouseButtons.Left);
-
         var start = bar.PointToSurface(new PointF(3f, 10f));
         var move = bar.PointToSurface(new PointF(3f, 45f));
         surface.ProcessPointerDown(start, MouseButtons.Left);
         surface.ProcessPointerMove(move);
         surface.ProcessPointerUp(move, MouseButtons.Left);
         Assert.IsGreaterThan(200d, bar.Value, "the fallback thumb still drags");
+
+        var press = bar.PointToSurface(new PointF(3f, 80f));
+        surface.ProcessPointerDown(press, MouseButtons.Left);
+        Assert.AreEqual(500d, bar.Value, 0.6d, "a track press still pages");
+        surface.ProcessPointerUp(press, MouseButtons.Left);
     }
 
     [TestMethod]
@@ -55,7 +55,7 @@ public sealed class MiscDefaultsTests
         {
             Width = 8,
             Height = 100,
-            Maximum = 1000,
+            Maximum = 700,
             ViewportSize = 300,
             ReserveCornerSize = 8,
         };

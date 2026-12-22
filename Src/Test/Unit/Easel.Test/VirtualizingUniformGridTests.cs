@@ -262,7 +262,12 @@ public sealed class VirtualizingUniformGridTests
     public void HorizontalOffsetWindowsTheColumnBand()
     {
         const int count = 4000;
-        using var viewer = new VC.ScrollViewer { Width = 100, Height = 120 };
+        using var viewer = new VC.ScrollViewer
+        {
+            Width = 100,
+            Height = 120,
+            HorizontalScrollBarVisibility = VC.ScrollBarVisibility.Auto,
+        };
         using var panel = new VC.VirtualizingUniformGrid
         {
             CellWidth = 50d,

@@ -421,21 +421,40 @@ public class Grid : Panel
         return true;
     }
 
-    private static bool IsUnbounded(double value) => value >= int.MaxValue / 2d;
+    // 横向滚动时 ScrollContentPresenter 用有限探针（100_000）代替无限受限；和 int.MaxValue 一样按
+    // 不设限处理（与 TreeView 的 UnboundedMeasureProbe 同一约定），否则星号轨道会原样回填探针宽，
+    // 宽内容被退回视口宽重测后横条永远不出现。
+    private static bool IsUnbounded(double value)
+        => value >= VisualElement.UnboundedMeasureProbe / 2d;
 
     // 星号轨道平分扣除像素与自动轨道后的剩余；最后一格吃掉取整误差，保证总宽等于可用宽。
     private static void DistributeStars(XamlGridLength[] lengths, double[] sizes, double available, double[] contentSizes)
     {
         // A star track measured with zero/infinite room has no share to divide; size it to its content.
-        // int.MaxValue 是这套后端的「不设限」约定（见 WrapPanel）；容器在向下传递时会减掉 Padding，
-        // 所以按半量级判定，而不是要求恰好等于 int.MaxValue。
-        if (available <= 0d || double.IsInfinity(available) || available >= int.MaxValue / 2d)
+        // int.MaxValue 与横向滚动探针（100_000）都是「不设限」：星号轨道像 Auto 一样只取内容尺寸；
+        // 容器向下传递时会减掉 Padding/Margin，所以按半量级判定，而不是要求恰好相等。
+        if (available <= 0d || double.IsInfinity(available) || IsUnbounded(available))
         {
+            var hasContent = false;
+            for (var index = 0; index < lengths.Length; index++)
+            {
+                if (lengths[index].IsStar && contentSizes[index] > 0d)
+                {
+                    hasContent = true;
+                    break;
+                }
+            }
+
+            // 有限探针下所有星号内容都量不出宽度（纯 stretch 内容）时保留旧的填满行为，
+            // 让 ScrollContentPresenter 退回视口宽重测，子项仍按视口宽撑满。
+            var fillProbe = !hasContent && available > 0d && available < int.MaxValue / 2d;
             for (var index = 0; index < lengths.Length; index++)
             {
                 if (lengths[index].IsStar)
                 {
-                    sizes[index] = Math.Max(0d, contentSizes[index]);
+                    sizes[index] = hasContent
+                        ? Math.Max(0d, contentSizes[index])
+                        : fillProbe ? available : 0d;
                 }
             }
 
