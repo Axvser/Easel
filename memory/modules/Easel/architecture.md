@@ -53,7 +53,7 @@
 ## 二、源生成器
 
 - `[XamlProperty]`：partial 属性 → 静态 `DependencyProperty` + CLR 包装；`[XamlAttachedProperty]`：静态 partial `GetX`/`SetX` → `RegisterAttached`。
-- 没有 `DefaultValue` 时写 `default(T)`；非可空引用类型必须给 `DefaultValue` 或声明可空；缺省时报 `EASEL_XAMLP005`。
+- 没有 `DefaultValue` 时写 `default(T)`；非可空引用类型必须给 `DefaultValue` 或声明可空；缺省时报 `EASEL_XAMLP005`。四个 TFM（含 net45/netcoreapp3.0）按 `Nullable` 零警告构建，不压制 CS8600–CS8604；运行时只有 DP getter 的 `!`（默认值由生成器与 `RegisterCore` 校验）。编译绑定写回非可空引用叶子时生成器用 `CompiledBinding.SkipNullWrite` 包住 writer，null 不覆盖旧值。
 - `*.xaml`（`AdditionalFiles`）→ `private void InitializeComponent()`（普通方法，不要求/不生成 partial 声明）。
 - **前缀解析**：不带前缀按视觉后端找 —— `Easel.Visuals.Controls` → `.Visuals.Controls.Shapes` → `.Visuals` → 共享原语（`Easel.Controls`）；`local:` 是调用方类型；历史 `v:` 是别名；`native:` 是内置前缀（不用写 `xmlns:native`，生成器解析前补声明）并包成 `NativeElement<T>`：布局/附加属性写包装元素，CLR 属性与事件写原生控件；CLR 属性绑定经 `NativePropertyBinding.For` 的代理 DP，`Mode=TwoWay` 按 `INotifyPropertyChanged` → `XxxChanged` → `Application.Idle`/200ms 兜底回读；原生 `Enter`/`Leave` 触发包装元素的逻辑 `GotFocus`/`LostFocus`，`LostFocus` 触发器与视觉目标一致。原生子级在生成期包进隐式纵向 `StackPanel`。找不到报 `EASEL_XAML019`（Error）。
 - 视觉根必须派生自 `VisualElement`；单内容容器（`UserControl`/`ContentControl`/`ScrollViewer`）的子元素生成 `Content =`，其余 `Add`；有 `Items` 的父级写 `Items.Add`。
@@ -102,7 +102,7 @@
 - **原生岛拿走原生焦点不算逻辑失焦**：`VisualHost.OnLostFocus` 只在 `!ContainsFocus` 时清 `_focused`，`FocusElement` 末尾也只在 `!ContainsFocus` 时重新聚焦宿主。缺这一步时宿主焦点会把岛顶掉，`TextBox.OnLostFocus` 再藏岛，焦点在宿主与岛之间反复来回。回归：点击文本框后原生编辑器应保持 `NativeEditor.Focused`，且下一次布局不摘岛。
 - **原生岛按祖先 Clip 裁剪，但不缩小窗口**：`VisualHost.PlaceNative` 把子 HWND 摆到完整排列矩形，再把宿主客户区与祖先 `ClipToBounds`/`Clip` 的交集交给 `NativeWindowRegion` 做窗口区域；交集小于 1px 就隐藏。按交集缩小窗口会让原生内容跟着重排——视频被缩放、编辑器重折行，拖动分割条时画面尺寸会跳变。回归：`TextBox_NativeEditorIsClippedToTheScrollViewport`、`PartiallyClippedNativeIslandKeepsItsArrangeSize`、`NativeRegionClipsToTheVisibleIntersection`。
 - **原生岛在贴屏前统一移动**：绘制期间的 `PlaceNative` 只排队，`OnPaint` 末尾 `FlushNativePlacements` 才改子 HWND 的位置与窗口区域；手势期间再 `DwmFlush` 等这一帧合成。父窗口不设 `WS_CLIPCHILDREN`，岛腾出的旧位置在同一帧补画。回归：`NativeIslandMovesWhenTheFrameIsPresented`。
-- **手势期间原生岛默认冻结**：`VisualHost.FreezeNativeIslandsDuringGestures`（默认 true）在指针按下时把每个活体岛截成位图并隐藏 HWND，由视觉管线跟着卡片画；松手后按当前排列矩形摆回。子 HWND 的位置和父窗口帧无法保证同一合成帧，快速拖动分割条时视频画面会拖影，冻结可消除它；快照模式的元素本来就画位图，不参与冻结。回归：`AGestureFreezesNativeIslandsAndReleaseRestoresThem`。
+- **手势期间原生岛默认不冻结**：`VisualHost.FreezeNativeIslandsDuringGestures` 默认 false，活体岛保持真实 HWND、可见与可交互；显式打开后在指针按下时把每个活体岛截成位图并隐藏 HWND，由视觉管线跟着卡片画，松手后按当前排列矩形摆回。冻结会改变焦点/外观提示；需要消除快速拖动分割条时的子 HWND 拖影才打开。快照模式的元素本来就画位图，不参与冻结。回归：`AGestureFreezesNativeIslandsAndReleaseRestoresThem`。
 - **`Calendar` 不在“今天”上留标记**：只画选中日的 accent 填充。焦点环矩形或小圆点都会在换选日期后留在旧日期上，看起来像没清掉的选中框。回归：`Calendar_SelectingAnotherDayLeavesNoMarkerOnToday`。
 - **插入符按字形推进定位**：TextBox 的文字绘制与前缀测量使用 `VisualText.DrawTight`/`MeasureWidthTight`（GenericTypographic）；默认 `MeasureString` 首尾各留约 1/6 em padding，插入符会停在最后一个字之后的一段空白上。回归：`TextBox_CaretSitsAtTheEndOfTheLastCharacter`。
 - **插入符默认取主题的 `Caret`**：`ThemePalette.Caret`（缺省回退 `Focus`）；TextBox/RichTextBox 的 `CaretBrush` 未设置时用它，Dark+/Light+ 是聚焦色，Gallery 的 Midnight 自定义主题是青色 `#FF4CC9F0`。回归：`TextBox_UsesTheThemeCaretByDefault`。
