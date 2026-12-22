@@ -10,6 +10,13 @@ namespace System.Runtime.CompilerServices
 
 namespace System.Diagnostics.CodeAnalysis
 {
+#if NETFRAMEWORK
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Parameter | AttributeTargets.Property | AttributeTargets.ReturnValue)]
+    internal sealed class MaybeNullAttribute : Attribute
+    {
+    }
+#endif
+
     [AttributeUsage(
         AttributeTargets.All,
         Inherited = false,

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Easel;
 
@@ -86,13 +87,27 @@ public sealed class CompiledBinding : Binding
         where TOwner : class
         => owner is null ? null : value => write(owner, value);
 
+    /// <summary>Wraps a writer so a null value does not overwrite a non-nullable reference target.</summary>
+    /// <param name="write">The writer to guard.</param>
+    /// <returns>The guarded writer, or <see langword="null"/> when <paramref name="write"/> is null.</returns>
+    public static Action<object?>? SkipNullWrite(Action<object?>? write)
+        => write is null
+            ? null
+            : value =>
+            {
+                if (value is not null)
+                {
+                    write(value);
+                }
+            };
+
     /// <summary>Reads one element from an array or list indexer.</summary>
     /// <typeparam name="T">The element type.</typeparam>
     /// <param name="array">The array to read.</param>
     /// <param name="index">The element index.</param>
     /// <param name="value">Receives the element.</param>
     /// <returns><see langword="true"/> when the index is in range.</returns>
-    public static bool TryGetIndex<T>(T[] array, int index, out T value)
+    public static bool TryGetIndex<T>(T[] array, int index, [MaybeNull] out T value)
     {
         if (array is not null && (uint)index < (uint)array.Length)
         {
@@ -100,7 +115,7 @@ public sealed class CompiledBinding : Binding
             return true;
         }
 
-        value = default!;
+        value = default;
         return false;
     }
 
@@ -110,7 +125,7 @@ public sealed class CompiledBinding : Binding
     /// <param name="index">The element index.</param>
     /// <param name="value">Receives the element.</param>
     /// <returns><see langword="true"/> when the index is in range.</returns>
-    public static bool TryGetIndex<T>(IList<T> list, int index, out T value)
+    public static bool TryGetIndex<T>(IList<T> list, int index, [MaybeNull] out T value)
     {
         if (list is not null && (uint)index < (uint)list.Count)
         {
@@ -118,7 +133,7 @@ public sealed class CompiledBinding : Binding
             return true;
         }
 
-        value = default!;
+        value = default;
         return false;
     }
 
@@ -132,15 +147,16 @@ public sealed class CompiledBinding : Binding
     public static bool TryGetIndex<TKey, TValue>(
         IDictionary<TKey, TValue> dictionary,
         TKey key,
-        out TValue value)
+        [MaybeNull] out TValue value)
         where TKey : notnull
     {
-        if (dictionary is not null && key is not null && dictionary.TryGetValue(key, out value!))
+        if (dictionary is not null && key is not null && dictionary.TryGetValue(key, out var found))
         {
+            value = found;
             return true;
         }
 
-        value = default!;
+        value = default;
         return false;
     }
 
@@ -157,7 +173,7 @@ public sealed class CompiledBinding : Binding
     {
         if (key is int index && container is IList list)
         {
-            if (list is not null && (uint)index < (uint)list.Count)
+            if ((uint)index < (uint)list.Count)
             {
                 value = list[index];
                 return true;

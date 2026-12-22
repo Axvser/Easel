@@ -35,7 +35,7 @@ public class ItemsControl : TemplatedControl
     /// <summary>Creates a visual from a source item; <see langword="null"/> uses a text projection.</summary>
     public static readonly DependencyProperty ItemFactoryProperty =
         DependencyProperty.Register(
-            nameof(ItemFactory), typeof(Func<object, VisualElement>), typeof(ItemsControl),
+            nameof(ItemFactory), typeof(Func<object?, VisualElement>), typeof(ItemsControl),
             new PropertyMetadata(null) { AffectsMeasure = true, AffectsRender = false });
 
     /// <summary>The property read from each item for its text; empty uses <see cref="object.ToString"/>.</summary>
@@ -104,9 +104,9 @@ public class ItemsControl : TemplatedControl
     }
 
     /// <summary>Creates a visual from a source item; <see langword="null"/> uses a text projection.</summary>
-    public Func<object, VisualElement>? ItemFactory
+    public Func<object?, VisualElement>? ItemFactory
     {
-        get => (Func<object, VisualElement>?)GetValue(ItemFactoryProperty);
+        get => (Func<object?, VisualElement>?)GetValue(ItemFactoryProperty);
         set => SetValue(ItemFactoryProperty, value);
     }
 
@@ -178,7 +178,7 @@ public class ItemsControl : TemplatedControl
         var visual = template is not null
             ? template.Create()
             : factory is not null
-                ? factory(item!)
+                ? factory(item)
                 : new TextBlock
                 {
                     Text = FormatItem(item),
@@ -363,12 +363,13 @@ public class ItemsControl : TemplatedControl
             return _itemsHost;
         }
 
-        var hostFromTemplate = _appliedPanelTemplate is not null && _itemsHost is not null;
+        var previousHost = _itemsHost;
+        var hostFromTemplate = _appliedPanelTemplate is not null && previousHost is not null;
         _appliedPanelTemplate = null;
-        if (template is null && hostFromTemplate && Children.Contains(_itemsHost!))
+        if (hostFromTemplate && previousHost is not null && Children.Contains(previousHost))
         {
             // 上一轮由 ItemsPanel 创建的宿主在模板被移除后退出。
-            RemoveChild(_itemsHost!);
+            RemoveChild(previousHost);
             _itemsHost = null;
         }
 
@@ -941,7 +942,7 @@ public class ListBox : ItemsControl
             return;
         }
 
-        if (!TryResolveScrollViewport(out var presenter) || !IsInsidePresentedContent(host, presenter))
+        if (TryResolveScrollViewport() is not { } presenter || !IsInsidePresentedContent(host, presenter))
         {
             // 没有自己的滚动视口（或行宿主不在滚动内容里）时不裁行：所有行都必须挂着，否则不会显示。
             ResetWindow(disposeSpacers: true);
@@ -987,7 +988,7 @@ public class ListBox : ItemsControl
             return;
         }
 
-        if (!TryResolveScrollViewport(out var presenter)
+        if (TryResolveScrollViewport() is not { } presenter
             || ResolveItemsHost() is not { } host
             || !IsInsidePresentedContent(host, presenter))
         {
@@ -1018,17 +1019,10 @@ public class ListBox : ItemsControl
         RealizeVisibleRows(host);
     }
 
-    private bool TryResolveScrollViewport(out ScrollContentPresenter presenter)
-    {
-        if (GetTemplateChild<ScrollViewer>("PART_ScrollViewer") is { ContentPresenter: { } contentPresenter })
-        {
-            presenter = contentPresenter;
-            return true;
-        }
-
-        presenter = null!;
-        return false;
-    }
+    private ScrollContentPresenter? TryResolveScrollViewport()
+        => GetTemplateChild<ScrollViewer>("PART_ScrollViewer") is { ContentPresenter: { } contentPresenter }
+            ? contentPresenter
+            : null;
 
     // 行必须在滚动内容里，presenter 的偏移才和行坐标同一套；自定义 ItemsPanel 挂在外壳之外时退回全量。
     private static bool IsInsidePresentedContent(VisualElement host, ScrollContentPresenter presenter)
@@ -1463,7 +1457,7 @@ public class ListBox : ItemsControl
             return;
         }
 
-        if (!TryResolveScrollViewport(out var presenter) || presenter.ViewportHeight <= 0f)
+        if (TryResolveScrollViewport() is not { } presenter || presenter.ViewportHeight <= 0f)
         {
             return;
         }
@@ -1672,7 +1666,7 @@ public class VirtualizingListBox : VirtualizingStackPanel
             _syncingExtent = true;
             try
             {
-                ItemHeight = (double)e.NewValue!;
+                ItemHeight = e.NewValue is double height ? height : ItemHeight;
             }
             finally
             {

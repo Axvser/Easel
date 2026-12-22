@@ -2602,9 +2602,9 @@ public class DataGrid : TemplatedControl
 
         var textCell = _columns.FirstOrDefault(static column => column.Kind == DataGridColumnKind.Text);
         var label = textCell?.GetText(item);
-        var ghost = string.IsNullOrEmpty(label)
-            ? $"Row {_dragRow + 1}"
-            : $"Row {_dragRow + 1} · {Truncate(label!, 28)}";
+        var ghost = label is { Length: > 0 } labelText
+            ? $"Row {_dragRow + 1} · {Truncate(labelText, 28)}"
+            : $"Row {_dragRow + 1}";
         var start = new DataGridDragStartingEventArgs(
             data,
             DragDropEffects.Move | DragDropEffects.Copy,

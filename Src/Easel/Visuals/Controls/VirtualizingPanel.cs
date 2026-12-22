@@ -725,7 +725,7 @@ public abstract class VirtualizingPanel : ItemsControl, IScrollInfo
         // Kept visuals are detached and reinserted in the new order; layout order changes are rare (column count).
         var visuals = context.Items
             .Select(item => _realized.TryGetValue(item.Index, out var visual) ? visual : null)
-            .Where(visual => visual is not null)
+            .OfType<VisualElement>()
             .ToArray();
         for (var position = Items.Count - 1; position >= 0; position--)
         {
@@ -734,7 +734,7 @@ public abstract class VirtualizingPanel : ItemsControl, IScrollInfo
 
         for (var position = 0; position < visuals.Length; position++)
         {
-            InsertRealizedItem(position, visuals[position]!, host);
+            InsertRealizedItem(position, visuals[position], host);
         }
 
         for (var position = 0; position < context.Items.Count; position++)

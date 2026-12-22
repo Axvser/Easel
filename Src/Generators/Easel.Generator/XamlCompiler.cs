@@ -1948,6 +1948,9 @@ internal sealed class XamlCompiler
         public string IndexText { get; }
 
         public bool HasIndex { get; }
+
+        // 非可空引用类型的写回不能用 null 覆盖对象；生成器用 SkipNullWrite 包住 writer。
+        public bool SkipNullWrite { get; set; }
     }
 
     // x:DataType 与 x:CompileBindings 都按最近的 XAML 祖先继承：DataTemplate 给条目类型，子树可以单独关掉编译绑定。
@@ -2188,6 +2191,8 @@ internal sealed class XamlCompiler
                                 mode);
                             return false;
                         }
+
+                        segment.SkipNullWrite = IsNonNullableReference(property.Type);
                     }
 
                     current = property.Type;
@@ -2234,6 +2239,8 @@ internal sealed class XamlCompiler
                         Report(Diagnostics.ReadOnlyCompiledBindingLeaf, source, $"{current.ToDisplayString()}[]", mode);
                         return false;
                     }
+
+                    segment.SkipNullWrite = valueType is not null && IsNonNullableReference(valueType);
                 }
 
                 current = valueType;
@@ -2264,6 +2271,9 @@ internal sealed class XamlCompiler
 
         return null;
     }
+
+    private bool IsNonNullableReference(ITypeSymbol type)
+        => _nullableAware && type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.NotAnnotated;
 
     private bool CanWriteCompiledLeaf(IPropertySymbol property, XObject source, string mode)
     {
@@ -2475,15 +2485,17 @@ internal sealed class XamlCompiler
 
             if (leafIsIndex)
             {
+                var indexWriter = $"{SyntaxHelpers.Fqn("CompiledBinding")}.CreateIndexWriter({leafOwner}, {leafIndex})";
                 _compiledHelpers.Line(
-                    $"__write = {SyntaxHelpers.Fqn("CompiledBinding")}.CreateIndexWriter({leafOwner}, {leafIndex});");
+                    $"__write = {WrapNullWrite(segment, indexWriter)};");
             }
             else
             {
                 var member = EscapeIdentifier(leafMember!);
+                var memberWriter = $"{SyntaxHelpers.Fqn("CompiledBinding")}.CreateWriter({leafOwner}, "
+                    + $"(__o, __v) => __o.{member} = {SyntaxHelpers.Fqn("CompiledBinding")}.Coerce(__o.{member}, __v))";
                 _compiledHelpers.Line(
-                    $"__write = {SyntaxHelpers.Fqn("CompiledBinding")}.CreateWriter({leafOwner}, "
-                    + $"(__o, __v) => __o.{member} = {SyntaxHelpers.Fqn("CompiledBinding")}.Coerce(__o.{member}, __v));");
+                    $"__write = {WrapNullWrite(segment, memberWriter)};");
             }
         }
 
@@ -2491,6 +2503,11 @@ internal sealed class XamlCompiler
         _compiledHelpers.Close();
         return methodName;
     }
+
+    private static string WrapNullWrite(BindingSegment segment, string writer)
+        => segment.SkipNullWrite
+            ? $"{SyntaxHelpers.Fqn("CompiledBinding")}.SkipNullWrite({writer})"
+            : writer;
 
     private void EmitCompiledIntermediate(string current)
     {

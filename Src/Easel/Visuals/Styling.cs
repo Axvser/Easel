@@ -425,7 +425,7 @@ internal sealed class VisualStyleApplication
 
     // 命名部件从当前应用的控制模板里取；没有名字就写元素本身。
     private IWinformsObject? ResolveTarget(string? targetName)
-        => string.IsNullOrEmpty(targetName)
+        => targetName is null || targetName.Length == 0
             ? _element
             : _element.GetTemplateChild<VisualElement>(targetName);
 

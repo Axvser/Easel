@@ -27,7 +27,7 @@ public sealed class CollectionViewSource : INotifyPropertyChanged
     private readonly ObservableCollection<SortDescription> _sortDescriptions = [];
     private readonly ObservableCollection<GroupDescription> _groupDescriptions = [];
     private IEnumerable? _source;
-    private Predicate<object>? _filter;
+    private Predicate<object?>? _filter;
     private CollectionView? _view;
     private bool _rebuilding;
 
@@ -61,7 +61,7 @@ public sealed class CollectionViewSource : INotifyPropertyChanged
     }
 
     /// <summary>The filter applied to every item; <see langword="null"/> keeps every item.</summary>
-    public Predicate<object>? Filter
+    public Predicate<object?>? Filter
     {
         get => _filter;
         set

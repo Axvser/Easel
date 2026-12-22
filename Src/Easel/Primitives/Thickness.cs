@@ -101,7 +101,7 @@ public readonly struct Thickness : IEquatable<Thickness>
     public static bool TryParse(string? text, out Thickness thickness)
     {
         thickness = Empty;
-        if (string.IsNullOrWhiteSpace(text))
+        if (text is null || string.IsNullOrWhiteSpace(text))
         {
             return false;
         }

@@ -71,7 +71,7 @@ public class ComboBox : TemplatedControl
 
     /// <summary>Creates an item visual; <see langword="null"/> projects each item to a <see cref="TextBlock"/>.</summary>
     public static readonly DependencyProperty ItemFactoryProperty = DependencyProperty.Register(
-        nameof(ItemFactory), typeof(Func<object, VisualElement>), typeof(ComboBox),
+        nameof(ItemFactory), typeof(Func<object?, VisualElement>), typeof(ComboBox),
         new PropertyMetadata(null) { AffectsRender = false });
 
     /// <summary>The zero-based index of the selected item, or -1 when nothing is selected.</summary>
@@ -174,9 +174,9 @@ public class ComboBox : TemplatedControl
     }
 
     /// <summary>Creates an item visual; <see langword="null"/> projects each item to a <see cref="TextBlock"/>.</summary>
-    public Func<object, VisualElement>? ItemFactory
+    public Func<object?, VisualElement>? ItemFactory
     {
-        get => (Func<object, VisualElement>?)GetValue(ItemFactoryProperty);
+        get => (Func<object?, VisualElement>?)GetValue(ItemFactoryProperty);
         set => SetValue(ItemFactoryProperty, value);
     }
 
@@ -1165,7 +1165,7 @@ public class ComboBox : TemplatedControl
         => new(
             $"The ComboBox ControlTemplate part '{name}' must be a {expected}, but was '{part.GetType().Name}'.");
 
-    private VisualElement CreateItemVisual(object item)
+    private VisualElement CreateItemVisual(object? item)
     {
         if (ItemFactory is { } factory)
         {
@@ -1217,7 +1217,7 @@ public class ComboBox : TemplatedControl
         }
     }
 
-    private string FormatItem(object item)
+    private string FormatItem(object? item)
     {
         if (item is null)
         {

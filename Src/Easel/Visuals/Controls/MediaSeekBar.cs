@@ -40,7 +40,7 @@ public class MediaSeekBar : TemplatedControl
     /// <summary>The current value, coerced into the range.</summary>
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
         nameof(Value), typeof(double), typeof(MediaSeekBar),
-        new PropertyMetadata(0d, null, static (target, value) => Clamp((double)value!, ((MediaSeekBar)target).Minimum, ((MediaSeekBar)target).Maximum))
+        new PropertyMetadata(0d, null, static (target, value) => Clamp(value is double current ? current : 0d, ((MediaSeekBar)target).Minimum, ((MediaSeekBar)target).Maximum))
         {
             // 部件是子元素，改 Value 只重排它们；没有这一帧失效，暂停（没有视频帧驱动重画）时拇指不动。
             AffectsRender = true,

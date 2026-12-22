@@ -289,16 +289,29 @@ public class ProgressBar : TemplatedControl
         var newValue = Value;
         if (ReferenceEquals(e.Property, MinimumProperty))
         {
-            oldMinimum = (double)e.OldValue!;
+            if (e.OldValue is double oldRangeMinimum)
+            {
+                oldMinimum = oldRangeMinimum;
+            }
         }
         else if (ReferenceEquals(e.Property, MaximumProperty))
         {
-            oldMaximum = (double)e.OldValue!;
+            if (e.OldValue is double oldRangeMaximum)
+            {
+                oldMaximum = oldRangeMaximum;
+            }
         }
         else
         {
-            oldValue = (double)e.OldValue!;
-            newValue = (double)e.NewValue!;
+            if (e.OldValue is double previousValue)
+            {
+                oldValue = previousValue;
+            }
+
+            if (e.NewValue is double nextValue)
+            {
+                newValue = nextValue;
+            }
         }
 
         var oldFraction = RangeParts.FractionOf(oldValue, oldMinimum, oldMaximum);
@@ -721,16 +734,29 @@ public class Slider : TemplatedControl
         var newValue = Value;
         if (ReferenceEquals(e.Property, MinimumProperty))
         {
-            oldMinimum = (double)e.OldValue!;
+            if (e.OldValue is double oldRangeMinimum)
+            {
+                oldMinimum = oldRangeMinimum;
+            }
         }
         else if (ReferenceEquals(e.Property, MaximumProperty))
         {
-            oldMaximum = (double)e.OldValue!;
+            if (e.OldValue is double oldRangeMaximum)
+            {
+                oldMaximum = oldRangeMaximum;
+            }
         }
         else
         {
-            oldValue = (double)e.OldValue!;
-            newValue = (double)e.NewValue!;
+            if (e.OldValue is double previousValue)
+            {
+                oldValue = previousValue;
+            }
+
+            if (e.NewValue is double nextValue)
+            {
+                newValue = nextValue;
+            }
         }
 
         var oldFraction = RangeParts.FractionOf(oldValue, oldMinimum, oldMaximum);

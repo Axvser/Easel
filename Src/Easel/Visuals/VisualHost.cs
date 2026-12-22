@@ -190,15 +190,16 @@ public class VisualHost : System.Windows.Forms.Control
     public bool IsPointerGestureActive { get; private set; }
 
     /// <summary>
-    /// Whether live native islands freeze to the current frame while a pointer gesture is active.
+    /// Whether live native islands freeze to a snapshot while a pointer gesture is active.
     /// </summary>
     /// <remarks>
     /// A child HWND's position and the parent's frame are committed by the compositor independently, so a fast
     /// drag can leave the island's picture trailing its card. Freezing swaps the island for a bitmap that moves
-    /// with the visual tree and restores the live control when the pointer is released. Defaults to
-    /// <see langword="true"/>; turn it off when the island must stay interactive during a drag.
+    /// with the visual tree and restores the live control when the pointer is released. Off by default because
+    /// the swap changes the control's live appearance and focus cues; enable it only when the island does not
+    /// need to stay live during a drag.
     /// </remarks>
-    public bool FreezeNativeIslandsDuringGestures { get; set; } = true;
+    public bool FreezeNativeIslandsDuringGestures { get; set; }
 
     /// <summary>Styles applied implicitly to matching elements in this surface's visual tree.</summary>
     /// <remarks>
@@ -685,8 +686,13 @@ public class VisualHost : System.Windows.Forms.Control
             RenderFrameDamage(size);
         }
 
+        if (_frameCache is not { } frameCache)
+        {
+            return false;
+        }
+
         AdvancePaintClock();
-        target.DrawImageUnscaled(_frameCache!, 0, 0);
+        target.DrawImageUnscaled(frameCache, 0, 0);
         return true;
     }
 
@@ -708,7 +714,8 @@ public class VisualHost : System.Windows.Forms.Control
             MarkFrameFull();
         }
 
-        return _frameCacheGraphics!;
+        return _frameCacheGraphics
+               ?? throw new InvalidOperationException("The frame cache graphics could not be created.");
     }
 
     // 把旧帧按整像素平移画进后备位图，再重画暴露的条带，最后交换两帧。
@@ -753,9 +760,13 @@ public class VisualHost : System.Windows.Forms.Control
             _frameScratchGraphics = Graphics.FromImage(_frameScratch);
         }
 
-        var back = _frameCache;
-        var front = _frameScratch!;
-        var frontGraphics = _frameScratchGraphics!;
+        if (_frameCache is not { } back
+            || _frameScratch is not { } front
+            || _frameScratchGraphics is not { } frontGraphics)
+        {
+            return false;
+        }
+
         frontGraphics.Clear(Color.Transparent);
         frontGraphics.DrawImageUnscaled(back, sx, sy);
 
@@ -1000,6 +1011,11 @@ public class VisualHost : System.Windows.Forms.Control
     // 画根树与覆盖层；damage 只影响子树剔除。
     private void RenderRootInto(Graphics graphics, Size size, RectangleF damage, bool cull)
     {
+        if (_root is not { } root)
+        {
+            return;
+        }
+
         var previousDamage = Visual.RenderDamage;
         var previousCull = Visual.CullToDamage;
         var previousGraphics = Visual.RenderGraphics;
@@ -1011,7 +1027,7 @@ public class VisualHost : System.Windows.Forms.Control
         try
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            _root!.Render(graphics);
+            root.Render(graphics);
             _overlay.Render(graphics);
         }
         finally
@@ -1440,9 +1456,9 @@ public class VisualHost : System.Windows.Forms.Control
         RememberDrag(ToLogical(PointToClient(System.Windows.Forms.Cursor.Position)), data, allowedEffects, ModifierKeys);
         _dragEffects = allowedEffects;
 
-        if (!string.IsNullOrEmpty(ghostText))
+        if (ghostText is { Length: > 0 })
         {
-            _dragGhost = new VisualDragGhost(ghostText!);
+            _dragGhost = new VisualDragGhost(ghostText);
             _overlay.Add(_dragGhost);
             UpdateDragGhost(PointToClient(System.Windows.Forms.Cursor.Position));
         }
@@ -2701,9 +2717,9 @@ public class VisualHost : System.Windows.Forms.Control
             elementRoot.Measure(size);
             elementRoot.Arrange(new RectangleF(0f, 0f, size.Width, size.Height));
         }
-        else
+        else if (_root is { } root)
         {
-            _root!.Bounds = new RectangleF(0f, 0f, size.Width, size.Height);
+            root.Bounds = new RectangleF(0f, 0f, size.Width, size.Height);
         }
 
         // 覆盖层不属于根树：它铺满客户区，子项（Popup）自己决定位置，不参与面板排版。

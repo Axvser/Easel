@@ -315,7 +315,7 @@ public class ContentControl : VisualElement
 
         RemoveDataVisual();
         var text = ProjectContentText(Content, ContentStringFormat);
-        if (!string.IsNullOrEmpty(text))
+        if (text is { Length: > 0 })
         {
             return EnsureTextVisual(text);
         }
@@ -593,7 +593,7 @@ public class ContentPresenter : VisualElement
         }
 
         var text = ContentControl.ProjectContentText(_content, ContentStringFormat);
-        if (string.IsNullOrEmpty(text))
+        if (text is not { Length: > 0 })
         {
             DisposeTextVisual();
             return null;

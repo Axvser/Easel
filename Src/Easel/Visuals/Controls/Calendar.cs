@@ -370,7 +370,11 @@ public class CalendarItem : TemplatedControl
 
     private void PopulateWeekDays()
     {
-        var part = _weekPart!;
+        if (_weekPart is not { } part)
+        {
+            return;
+        }
+
         while (part.Children.Count > 0)
         {
             part.RemoveChild((VisualElement)part.Children[0]);
@@ -387,7 +391,11 @@ public class CalendarItem : TemplatedControl
 
     private void PopulateDays()
     {
-        var part = _daysPart!;
+        if (_daysPart is not { } part)
+        {
+            return;
+        }
+
         while (part.Children.Count > 0)
         {
             part.RemoveChild((VisualElement)part.Children[0]);

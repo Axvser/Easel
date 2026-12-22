@@ -262,8 +262,8 @@ internal sealed class VisualTemplateTriggerApplication : IDisposable
 
     private IWinformsObject? ResolveTarget(VisualTrigger trigger, string? setterTargetName)
     {
-        var name = string.IsNullOrEmpty(setterTargetName) ? trigger.TargetName : setterTargetName;
-        if (string.IsNullOrEmpty(name))
+        var name = setterTargetName is { Length: > 0 } ? setterTargetName : trigger.TargetName;
+        if (name is null || name.Length == 0)
         {
             return _owner;
         }

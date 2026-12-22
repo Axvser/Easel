@@ -190,9 +190,9 @@ public static class VisualControlCollectionExtensions
 
     private static VisualHost? FindHost(Control.ControlCollection controls)
     {
-        foreach (Control control in controls)
+        foreach (var item in controls)
         {
-            if (control is VisualHost host)
+            if (item is VisualHost host)
             {
                 return host;
             }

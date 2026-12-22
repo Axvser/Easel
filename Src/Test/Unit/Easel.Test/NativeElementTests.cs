@@ -344,8 +344,14 @@ public sealed class NativeElementTests
         Application.DoEvents();
 
         surface.ProcessPointerDown(new PointF(200f, 150f), MouseButtons.Left);
+        Assert.IsFalse(native.IsFrozen, "the island stays live by default");
+        Assert.IsTrue(label.Visible, "the live window stays visible by default");
+        surface.ProcessPointerUp(new PointF(200f, 150f), MouseButtons.Left);
 
-        Assert.IsTrue(native.IsFrozen, "the island freezes for the gesture");
+        surface.FreezeNativeIslandsDuringGestures = true;
+        surface.ProcessPointerDown(new PointF(200f, 150f), MouseButtons.Left);
+
+        Assert.IsTrue(native.IsFrozen, "the island freezes for the gesture when opted in");
         Assert.IsFalse(label.Visible, "the live window hides while frozen");
 
         surface.ProcessPointerUp(new PointF(200f, 150f), MouseButtons.Left);
@@ -353,6 +359,23 @@ public sealed class NativeElementTests
         Assert.IsFalse(native.IsFrozen, "release restores the live window");
         Assert.IsTrue(label.Visible);
         form.Close();
+    }
+
+    [TestMethod]
+    public void TypedNativeElementReportsAMissingNativeControl()
+    {
+        var wrapper = new VC.NativeElement<Label>();
+        var created = wrapper.Native;
+        try
+        {
+            ((VC.NativeElement)wrapper).Native = null;
+            Assert.ThrowsExactly<InvalidOperationException>(() => _ = wrapper.Native);
+        }
+        finally
+        {
+            wrapper.Dispose();
+            created.Dispose();
+        }
     }
 
     [TestMethod]

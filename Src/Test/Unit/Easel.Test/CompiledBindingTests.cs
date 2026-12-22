@@ -131,6 +131,23 @@ public sealed class CompiledBindingTests
         Assert.IsFalse(CompiledBinding.TryGetIndex(dictionary, "missing", out _));
     }
 
+    [TestMethod]
+    public void SkipNullWrite_DoesNotOverwriteANonNullableReferenceWithNull()
+    {
+        var model = new NonNullModel { Name = "keep" };
+        var write = CompiledBinding.SkipNullWrite(CompiledBinding.CreateWriter(
+            model,
+            static (owner, incoming) => owner.Name = CompiledBinding.Coerce(owner.Name, incoming)));
+
+        Assert.IsNotNull(write);
+        write?.Invoke(null);
+        Assert.AreEqual("keep", model.Name);
+
+        write?.Invoke("next");
+        Assert.AreEqual("next", model.Name);
+        Assert.IsNull(CompiledBinding.SkipNullWrite(null));
+    }
+
     private static bool ReadName(
         object? source,
         List<object?> nodes,
@@ -239,6 +256,11 @@ public sealed class CompiledBindingTests
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Child)));
             }
         }
+    }
+
+    private sealed class NonNullModel
+    {
+        public string Name { get; set; } = string.Empty;
     }
 
     private sealed class ProbeModel : INotifyPropertyChanged

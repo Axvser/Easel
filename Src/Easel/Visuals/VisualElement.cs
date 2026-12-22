@@ -823,7 +823,7 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         var family = FontFamily;
         var weight = FontWeight;
         var hasSize = !double.IsNaN(size) && size > 0d;
-        var hasFamily = !string.IsNullOrEmpty(family);
+        var hasFamily = family is { Length: > 0 };
         var hasWeight = weight != FontWeight.Normal;
         if (!hasSize && !hasFamily && !hasWeight)
         {
@@ -831,7 +831,7 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         }
 
         var targetSize = hasSize ? (float)size : font.Size;
-        var targetFamily = hasFamily ? family! : font.FontFamily.Name;
+        var targetFamily = family is { Length: > 0 } familyName ? familyName : font.FontFamily.Name;
         var bold = weight >= FontWeight.SemiBold;
         var style = hasWeight
             ? (bold ? font.Style | FontStyle.Bold : font.Style & ~FontStyle.Bold)

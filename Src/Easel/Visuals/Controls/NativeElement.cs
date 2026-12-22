@@ -1667,5 +1667,7 @@ public class NativeElement<T> : NativeElement
     }
 
     /// <summary>The native control, already typed.</summary>
-    public new T Native => (T)base.Native!;
+    public new T Native => base.Native as T
+        ?? throw new InvalidOperationException(
+            $"{GetType().Name}.Native has no live {typeof(T).Name} instance.");
 }

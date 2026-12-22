@@ -55,10 +55,12 @@ public sealed class VisualMenuItem
 
         Click?.Invoke(this, EventArgs.Empty);
         Command?.Invoke();
-        if (!string.IsNullOrWhiteSpace(CommandPath) && Owner?.DataContext is { } context)
+        if (CommandPath is { Length: > 0 } commandPath
+            && !string.IsNullOrWhiteSpace(commandPath)
+            && Owner?.DataContext is { } context)
         {
             var value = context;
-            foreach (var segment in CommandPath.Split('.'))
+            foreach (var segment in commandPath.Split('.'))
             {
                 if (value is null) break;
                 value = value.GetType().GetProperty(segment)?.GetValue(value);
@@ -290,9 +292,9 @@ public class VisualMenuItemContainer : TemplatedControl
             return new Size((int)Math.Ceiling((double)MinimumWidth), (int)Math.Ceiling((double)SeparatorHeight));
         }
 
-        var gesture = string.IsNullOrEmpty(item.InputGestureText)
-            ? 0f
-            : VisualText.Measure(item.InputGestureText!, font, 0f, wrap: false, RenderDpi).Width + 18f;
+        var gesture = item.InputGestureText is { Length: > 0 } gestureText
+            ? VisualText.Measure(gestureText, font, 0f, wrap: false, RenderDpi).Width + 18f
+            : 0f;
         return new Size(
             (int)Math.Ceiling(Math.Max(
                 (double)MinimumWidth,
@@ -606,9 +608,9 @@ public class VisualContextMenu : VisualPopup
             }
 
             var measured = VisualText.Measure(item.Header, font, 0f, wrap: false, RenderDpi);
-            var gesture = string.IsNullOrEmpty(item.InputGestureText)
-                ? 0f
-                : VisualText.Measure(item.InputGestureText!, font, 0f, wrap: false, RenderDpi).Width + 18f;
+            var gesture = item.InputGestureText is { Length: > 0 } gestureText
+                ? VisualText.Measure(gestureText, font, 0f, wrap: false, RenderDpi).Width + 18f
+                : 0f;
             width = Math.Max(
                 width,
                 measured.Width + VisualMenuItemContainer.CheckColumn + VisualMenuItemContainer.ArrowColumn

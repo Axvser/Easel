@@ -155,7 +155,7 @@ public sealed class CollectionView : IEnumerable<object?>, INotifyCollectionChan
     private readonly ObservableCollection<GroupDescription> _groupDescriptions = [];
     private List<object?> _items = [];
     private List<CollectionViewGroup> _groups = [];
-    private Predicate<object>? _filter;
+    private Predicate<object?>? _filter;
     private int _currentPosition = -1;
     private bool _suspendRefresh;
     private bool _disposed;
@@ -198,7 +198,7 @@ public sealed class CollectionView : IEnumerable<object?>, INotifyCollectionChan
     public ObservableCollection<GroupDescription> GroupDescriptions => _groupDescriptions;
 
     /// <summary>The filter applied before sorting and grouping; <see langword="null"/> keeps every item.</summary>
-    public Predicate<object>? Filter
+    public Predicate<object?>? Filter
     {
         get => _filter;
         set
@@ -276,7 +276,7 @@ public sealed class CollectionView : IEnumerable<object?>, INotifyCollectionChan
         var filtered = new List<object?>();
         foreach (var item in _source)
         {
-            if (_filter is null || _filter(item!))
+            if (_filter is null || _filter(item))
             {
                 filtered.Add(item);
             }
@@ -386,7 +386,7 @@ public sealed class CollectionView : IEnumerable<object?>, INotifyCollectionChan
     // CollectionViewSource 构造新视图时逐个复制描述；复制过程不能触发一轮轮刷新。
     internal void ApplyViewSettings(
         IEnumerable<SortDescription> sorts,
-        Predicate<object>? filter,
+        Predicate<object?>? filter,
         IEnumerable<GroupDescription> groups)
     {
         _suspendRefresh = true;

@@ -151,10 +151,10 @@ public sealed class VideoView : TemplatedControl
     /// <summary>The audio volume, from 0 to 1.</summary>
     public static readonly DependencyProperty VolumeProperty = DependencyProperty.Register(
         nameof(Volume), typeof(double), typeof(VideoView),
-        new PropertyMetadata(0.75d, null, static (_, value) => Clamp((double)value!, 0d, 1d))
+        new PropertyMetadata(0.75d, null, static (_, value) => Clamp(value is double volume ? volume : 0.75d, 0d, 1d))
         {
             AffectsRender = false,
-            VisualPropertyChangedCallback = static (target, args) => ((VideoView)target).OnVolumeChanged((double)args.NewValue!),
+            VisualPropertyChangedCallback = static (target, args) => ((VideoView)target).OnVolumeChanged(args.NewValue is double volume ? volume : 0.75d),
         });
 
     /// <summary>Creates the video surface and starts presenting decoded frames.</summary>
@@ -564,7 +564,7 @@ public sealed class VideoView : TemplatedControl
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(value))
+        if (value is null || string.IsNullOrWhiteSpace(value))
         {
             Stop();
             return;
@@ -1499,7 +1499,12 @@ public sealed class VideoView : TemplatedControl
                 return buffer;
             }
 
-            var header = (WaveHeader)Marshal.PtrToStructure(buffer.HeaderPointer, typeof(WaveHeader))!;
+            if (buffer.HeaderPointer == IntPtr.Zero
+                || Marshal.PtrToStructure(buffer.HeaderPointer, typeof(WaveHeader)) is not WaveHeader header)
+            {
+                continue;
+            }
+
             if ((header.Flags & WaveHeaderDone) != 0)
             {
                 if (buffer.Prepared)
@@ -1760,7 +1765,13 @@ public sealed class VideoView : TemplatedControl
                 continue;
             }
 
-            var header = (WaveHeader)Marshal.PtrToStructure(buffer.HeaderPointer, typeof(WaveHeader))!;
+            if (buffer.HeaderPointer == IntPtr.Zero
+                || Marshal.PtrToStructure(buffer.HeaderPointer, typeof(WaveHeader)) is not WaveHeader header)
+            {
+                buffer.Queued = false;
+                continue;
+            }
+
             if ((header.Flags & WaveHeaderDone) == 0)
             {
                 return true;

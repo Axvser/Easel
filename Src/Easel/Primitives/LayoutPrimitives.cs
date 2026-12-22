@@ -158,7 +158,7 @@ public readonly struct GridLength : IEquatable<GridLength>
     public static bool TryParse(string? text, out GridLength length)
     {
         length = default;
-        if (string.IsNullOrWhiteSpace(text))
+        if (text is null || string.IsNullOrWhiteSpace(text))
         {
             return false;
         }

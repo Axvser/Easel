@@ -606,7 +606,9 @@ public static class Theme
             return false;
         }
 
-        if (left.BasedOn is not null && !SameStyle(left.BasedOn, right.BasedOn!, visited))
+        if (left.BasedOn is { } leftBase
+            && right.BasedOn is { } rightBase
+            && !SameStyle(leftBase, rightBase, visited))
         {
             return false;
         }

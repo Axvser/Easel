@@ -612,11 +612,11 @@ public class VisualDialog : TemplatedControl
 
         if (_options.IsPrompt)
         {
-            if (!string.IsNullOrEmpty(_options.PromptLabel))
+            if (_options.PromptLabel is { Length: > 0 } promptLabel)
             {
                 _promptLabel = new TextBlock
                 {
-                    Text = _options.PromptLabel!,
+                    Text = promptLabel,
                     FontSize = 10d,
                     Foreground = theme.MutedForeground,
                 };
@@ -643,9 +643,10 @@ public class VisualDialog : TemplatedControl
             HorizontalAlignment = Easel.Controls.HorizontalAlignment.Right,
         };
 
-        if (!string.IsNullOrWhiteSpace(_options.SecondaryText))
+        if (_options.SecondaryText is { Length: > 0 } secondaryText
+            && !string.IsNullOrWhiteSpace(secondaryText))
         {
-            _secondaryButton = new DialogButton(DialogButtonRole.Secondary, _options.SecondaryText!)
+            _secondaryButton = new DialogButton(DialogButtonRole.Secondary, secondaryText)
             {
                 TabIndex = 2,
             };
@@ -655,9 +656,13 @@ public class VisualDialog : TemplatedControl
 
         if (_options.ShowCancel)
         {
+            var cancelText = _options.CancelText is { Length: > 0 } configuredCancel
+                             && !string.IsNullOrWhiteSpace(configuredCancel)
+                ? configuredCancel
+                : "Cancel";
             _cancelButton = new DialogButton(
                 DialogButtonRole.Cancel,
-                string.IsNullOrWhiteSpace(_options.CancelText) ? "Cancel" : _options.CancelText!)
+                cancelText)
             {
                 TabIndex = 3,
             };
@@ -719,9 +724,9 @@ public class VisualDialog : TemplatedControl
 
         if (part is XamlButton button)
         {
-            if (!string.IsNullOrEmpty(text) && string.IsNullOrEmpty(button.Text))
+            if (text is { Length: > 0 } label && string.IsNullOrEmpty(button.Text))
             {
-                button.Text = text!;
+                button.Text = label;
             }
 
             EventHandler handler = (_, _) => Close(result);

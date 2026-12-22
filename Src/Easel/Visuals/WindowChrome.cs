@@ -132,14 +132,17 @@ public static class WindowChrome
 
     private static void CollectHosts(Control parent, List<VisualHost> hosts)
     {
-        foreach (Control child in parent.Controls)
+        foreach (var item in parent.Controls)
         {
-            if (child is VisualHost host)
+            if (item is VisualHost host)
             {
                 hosts.Add(host);
             }
 
-            CollectHosts(child, hosts);
+            if (item is Control child)
+            {
+                CollectHosts(child, hosts);
+            }
         }
     }
 

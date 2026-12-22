@@ -57,7 +57,8 @@ public static class VisualBindingOperations
         if (property is null) throw new ArgumentNullException(nameof(property));
         if (binding is null) throw new ArgumentNullException(nameof(binding));
 
-        if (TemplateBindingExpression.TryCreate(target, property, binding, out var templateBinding))
+        if (TemplateBindingExpression.TryCreate(target, property, binding, out var templateBinding)
+            && templateBinding is not null)
         {
             templateBinding.Attach();
             return templateBinding;
@@ -360,9 +361,9 @@ internal sealed class TemplateBindingExpression : IVisualBindingExpression
         IWinformsObject target,
         DependencyProperty property,
         Binding binding,
-        out TemplateBindingExpression expression)
+        out TemplateBindingExpression? expression)
     {
-        expression = null!;
+        expression = null;
         if (binding is not TemplateBinding
             || target is not VisualElement element
             || binding.Mode != BindingMode.OneWay
@@ -386,7 +387,7 @@ internal sealed class TemplateBindingExpression : IVisualBindingExpression
         }
 
         expression = new TemplateBindingExpression(element, property, binding, path);
-        return true;
+        return expression is not null;
     }
 
     public void Attach()
@@ -510,7 +511,9 @@ internal sealed class TemplateBindingExpression : IVisualBindingExpression
         object? value;
         try
         {
-            value = _getter!.GetValue(_source);
+            value = _source is { } source && _getter is { } getter
+                ? getter.GetValue(source)
+                : null;
         }
         catch (Exception ex)
         {
@@ -735,9 +738,12 @@ internal sealed class VisualBindingExpression : IVisualBindingExpression
             return _binding.Source;
         }
 
-        if (!string.IsNullOrWhiteSpace(_binding.ElementName) && _target is VisualElement namedTarget)
+        var elementName = _binding.ElementName;
+        if (elementName is { Length: > 0 }
+            && !string.IsNullOrWhiteSpace(elementName)
+            && _target is VisualElement namedTarget)
         {
-            if (FindNamedElement(namedTarget, _binding.ElementName!) is { } named)
+            if (FindNamedElement(namedTarget, elementName) is { } named)
             {
                 return named;
             }
@@ -1077,7 +1083,19 @@ internal sealed class VisualBindingExpression : IVisualBindingExpression
         => _sourceChangedHandler ??= OnSourcePropertyChanged;
 
     private INotifyPropertyChanged NodeAt(int index)
-        => index == 0 ? _singleNode! : _extraNodes![index - 1];
+    {
+        if (index == 0 && _singleNode is { } single)
+        {
+            return single;
+        }
+
+        if (index > 0 && _extraNodes is { } extra && index - 1 < extra.Count)
+        {
+            return extra[index - 1];
+        }
+
+        throw new InvalidOperationException($"Binding path node index {index} is out of range.");
+    }
 
     private bool MatchesSubscribed(List<object?> nodes)
     {
@@ -1140,7 +1158,11 @@ internal sealed class VisualBindingExpression : IVisualBindingExpression
         var handler = _sourceChangedHandler;
         if (handler is not null)
         {
-            _singleNode!.PropertyChanged -= handler;
+            if (_singleNode is { } single)
+            {
+                single.PropertyChanged -= handler;
+            }
+
             if (_extraNodes is { } extra)
             {
                 for (var index = 0; index < extra.Count; index++)
@@ -1246,14 +1268,15 @@ internal sealed class VisualBindingExpression : IVisualBindingExpression
 
     private object? FormatTarget(object? value)
     {
-        if (string.IsNullOrEmpty(_binding.StringFormat) || value is null)
+        var formatString = _binding.StringFormat;
+        if (formatString is not { Length: > 0 } || value is null)
         {
             return value;
         }
 
-        var format = _binding.StringFormat!.IndexOf('{') >= 0
-            ? _binding.StringFormat!
-            : "{0:" + _binding.StringFormat + "}";
+        var format = formatString.IndexOf('{') >= 0
+            ? formatString
+            : "{0:" + formatString + "}";
         return string.Format(CultureInfo.CurrentCulture, format, value);
     }
 
@@ -1425,9 +1448,9 @@ internal sealed class VisualBindingExpression : IVisualBindingExpression
         }
 
         // 错误集合内容变化但两轮都非空时不再报一次 Added，避免每次源通知都刷事件。
-        if (hasError && previous is not { Count: > 0 })
+        if (errors is { Count: > 0 } raisedErrors && previous is not { Count: > 0 })
         {
-            foreach (var error in errors!)
+            foreach (var error in raisedErrors)
             {
                 Validation.RaiseError(_target, error, ValidationErrorEventAction.Added);
             }

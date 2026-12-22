@@ -14,6 +14,7 @@ namespace Easel.Test;
 public sealed class CompiledBindingGeneratorTests
 {
     private const string Source = """
+        #nullable enable
         using System.Collections;
         using System.Collections.Generic;
         using System.ComponentModel;
@@ -61,6 +62,8 @@ public sealed class CompiledBindingGeneratorTests
 
             public string ReadOnly => _name;
 
+            public string? Nickname { get; set; }
+
             public Item Child { get; } = new Item();
 
             public List<Item> Items { get; } = [new Item()];
@@ -102,6 +105,37 @@ public sealed class CompiledBindingGeneratorTests
         StringAssert.Contains(generated, "(__o, __v) => __o.Name = global::Easel.CompiledBinding.Coerce(__o.Name, __v)");
         StringAssert.Contains(generated, "global::Easel.CompiledBinding.HasValue(__n1)");
         Assert.IsFalse(generated.Contains("new global::Easel.Binding(\"Name\")", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void TwoWayCompiledWriters_GuardNonNullableReferenceLeaves()
+    {
+        var (run, output) = Run("""
+            <local:ProbeView
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:local="clr-namespace:Probe"
+                x:Class="Probe.ProbeView"
+                x:DataType="local:Setting"
+                x:CompileBindings="True">
+
+              <TextBox Text="{Binding Name, Mode=TwoWay}" />
+              <TextBox Text="{Binding Nickname, Mode=TwoWay}" />
+
+            </local:ProbeView>
+            """);
+
+        Assert.IsEmpty(run.Diagnostics, GeneratorProbe.Describe(run.Diagnostics));
+        AssertNoCompileErrors(output);
+
+        var generated = run.GeneratedText();
+        StringAssert.Contains(
+            generated,
+            "global::Easel.CompiledBinding.SkipNullWrite(global::Easel.CompiledBinding.CreateWriter(__n0, (__o, __v) => __o.Name");
+        var nicknameLine = generated
+            .Split('\n')
+            .Single(line => line.Contains("__o.Nickname =", StringComparison.Ordinal));
+        Assert.IsFalse(nicknameLine.Contains("SkipNullWrite", StringComparison.Ordinal));
     }
 
     [TestMethod]
