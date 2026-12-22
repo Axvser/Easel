@@ -128,6 +128,7 @@ merges that dictionary into `EaselApplication.Resources`, so brushes and styles 
 | `PaintCount` / `LastPaintTimestamp` / `LastPaintWasClockDriven` | Paint diagnostics for animation drivers. |
 | `MarkNextPaintAsClockDriven()` | Mark the next paint as an animation tick. |
 | `MotionScale` | Render gesture frames at a fraction of logical resolution (default `1`, disabled). |
+| `FreezeNativeIslandsDuringGestures` | Swap live native islands for bitmaps during a pointer gesture (default `false`; changes live appearance and focus cues). |
 
 A pointer press captures the hit element; moves are delivered to the capture even outside its bounds until
 release. `ProcessPointerDown` returns whether the element handled the event.
