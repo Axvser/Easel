@@ -201,7 +201,9 @@ handles IME, but the editor is a child HWND clipped to the scroll viewport; it c
 `ScrollViewer` contains a single `Content` and uses its default template:
 `PART_ScrollContentPresenter` plus horizontal/vertical `ScrollBar`s in Auto tracks. Set
 `HorizontalScrollBarVisibility` / `VerticalScrollBarVisibility` to `Auto`, `Visible`, `Hidden` or `Disabled`.
-Horizontal defaults to `Disabled`; vertical defaults to `Auto`.
+Horizontal defaults to `Disabled`; vertical defaults to `Auto`. The default scroll bar has arrow buttons at both
+ends that step `SmallChange` and repeat while held; pressing the track centers the thumb on the pointer and drags from
+there.
 With `CanContentScroll=true` and content implementing `IScrollInfo`, extent/offset come from the content.
 
 Live native islands move with the content: when the presenter's offset changes, it re-places every

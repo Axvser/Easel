@@ -97,6 +97,9 @@ child; the child should have a natural/fixed design size.
 
 - Default template: `PART_ScrollContentPresenter` in the star cell, `PART_HorizontalScrollBar`/`PART_VerticalScrollBar`
   in Auto tracks. Bars take their own space; they do not overlay content.
+- Default `ScrollBar` chrome: 12 px slot with arrow buttons at both ends and an 8 px thumb inset 2 px. An arrow steps
+  `SmallChange` and repeats while held; pressing the track centers the thumb on the pointer and continues as a drag.
+  Template `PART_DecreaseRepeatButton`/`PART_IncreaseRepeatButton` parts page by `LargeChange` and repeat.
 - Defaults: `HorizontalScrollBarVisibility=Disabled`, `VerticalScrollBarVisibility=Auto` (same as
   WPF/Avalonia/WinUI).
 - `Auto` shows a bar only when content exceeds the viewport; `Hidden` allows offset changes by wheel/keyboard
