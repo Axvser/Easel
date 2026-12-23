@@ -3,8 +3,8 @@
 ## 新增一张 Gallery 卡片
 
 1. 选组：组名必须在 `Examples/XamlGallery/Demo/Catalog/GalleryTaxonomy.cs` 的 `Order` 里；新组或新分区先改这张表，再改 `CardCatalog.Create` 的工厂顺序。
-2. 在 `Examples/XamlGallery/Demo/Catalog/Cards/` 的对应工厂里加 `Card(id, title, summary, usage, factory)`；视图放 `Examples/XamlGallery/Demo/Views/Cards/`（应用页）或 `Examples/XamlGallery/Demo/Views/Industrial/`（工业页）。
-3. 视图根用 `ThemedDockPanel` / `ThemedGrid` / `ThemedBorder`，构造时先设 DataContext 再 `InitializeComponent`，绑定才能在首帧解析。
+2. 在 `Examples/XamlGallery/Demo/Catalog/Cards/` 的对应工厂里加卡片：多数工厂的 helper 是 `Card(id, group, title, summary, usage, factory)`，`ScenarioCards` 的 `group` 缺省 `"Applications"`，`IndustrialScenarioCards` 固定 `"Industrial"`；视图放 `Examples/XamlGallery/Demo/Views/Cards/`（应用页）或 `Examples/XamlGallery/Demo/Views/Industrial/`（工业页）。
+3. 视图根用 `ThemedStackPanel`/`ThemedDockPanel`/`ThemedGrid`/`ThemedBorder`/`ThemedUserControl`/`ThemedWrapPanel`（基类先填主题与渐变 `Resources`）；需要绑定的页面先设 `DataContext` 再 `InitializeComponent`，绑定才能在首帧解析。
 4. 实时页面由 view 持有 WinForms `Timer`，`Dispose` 里停表；图表几何用 `PointF[]` 或 SVG 字符串绑定，不要在 `OnRender` 里另存状态。
 
 ## 新增一个工业控件
@@ -25,7 +25,7 @@
 
 1. 老 WinForms 控件不改写：XAML 用 `<native:…>`（布局属性落在 `NativeElement` 包装上），代码创建用 `NativeControlHost.Child`。
 2. 新 Easel 视觉内容放原生容器的 `Content`（如 `native:GroupBox` 里的 StackPanel/ProgressBar）；原生事件只写数据源/DataContext，视觉绑定照常刷新。
-3. `IsSnapshot` 只用于确实需要 opacity/transform/clip 的原生岛，不作为 Gallery 演示；Gallery 的 Native 组保持 5 个真实场景。`ScrollViewer` 会自动重摆活体岛；自定义平移/相机宿主在移动内容后调用 `Surface.RefreshNativePlacements()`。
+3. `IsSnapshot` 只用于确实需要 opacity/transform/clip 且能接受失去活体输入/IME 的原生岛；`ScrollViewer` 会自动重摆活体岛，自定义平移/相机宿主在移动内容后调用 `Surface.RefreshNativePlacements()`。
 
 ## 新增一个虚拟化布局
 
@@ -40,4 +40,4 @@
 - 卡片分组与顺序只改 `GalleryTaxonomy` / `CardCatalog`，不在 shell 里排序。
 - 新组的卡片没登记 Taxonomy 不会报错，只会静默落到 Easel native 末尾 —— 新增组时最容易漏的一处。
 - Gallery 的工业页是整页场景示例；可复用控件放 `Examples/IndustrialWorkbench/Demo/Controls`，两边不要互相引用。
-- 示例的 Debug 构建引用 `Src/Easel` 与生成器源码；构建放在差分副本里，主工作树只做合并。
+- 两个示例项目都引用 `Src/Easel` 源码；Debug 另加生成器的 Analyzer `ProjectReference`，Release 经 Easel 的生成器包取得 analyzer。若把生成器 `ProjectReference` 设为无条件，Release 会同时从项目与 Easel 的包引用取得 analyzer，XAML 类生成两份 `InitializeComponent`。
