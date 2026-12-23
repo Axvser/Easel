@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using Easel.Visuals.Controls;
@@ -14,8 +16,13 @@ namespace Easel.Visuals;
 /// </remarks>
 public class VisualForm : Form
 {
+    private static readonly PropertyDescriptor? IconProperty =
+        TypeDescriptor.GetProperties(typeof(Form))["Icon"];
+
     private readonly VisualHost _surface;
     private VisualElement? _root;
+    private bool _windowActive = true;
+    private Icon? _inheritedIcon;
 
     /// <summary>Creates a window with a dark/light-aware surface and no visual root.</summary>
     public VisualForm()
@@ -86,15 +93,61 @@ public class VisualForm : Form
     }
 
     /// <inheritdoc />
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == NativeWindowTheme.WmNcActivate && !DesignMode && IsHandleCreated && !IsDisposed)
+        {
+            _windowActive = m.WParam != IntPtr.Zero;
+            NativeWindowTheme.ApplyDarkMode(this, _windowActive);
+        }
+
+        base.WndProc(ref m);
+    }
+
+    /// <inheritdoc />
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        ApplyInheritedIcon();
         // 设计器里没有真实的宿主进程，诊断只会误报。
         if (!DesignMode)
         {
             EaselApplication.WarnIfNotPerMonitorV2();
-            NativeWindowTheme.ApplyDarkMode(this);
+            NativeWindowTheme.ApplyDarkMode(this, _windowActive);
         }
+    }
+
+    /// <inheritdoc />
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ApplyInheritedIcon();
+    }
+
+    // 未显式设 Icon 的子窗口沿用 Owner 的图标，避免落到 WinForms 默认通用图标。
+    private void ApplyInheritedIcon()
+    {
+        if (Owner is not { IsDisposed: false } owner)
+        {
+            _inheritedIcon = null;
+            return;
+        }
+
+        var explicitIcon = IconProperty?.ShouldSerializeValue(this) ?? false;
+        if (explicitIcon && (_inheritedIcon is null || !ReferenceEquals(Icon, _inheritedIcon)))
+        {
+            _inheritedIcon = null;
+            return;
+        }
+
+        var ownerIcon = owner.Icon;
+        if (ownerIcon is null) return;
+        if (!ReferenceEquals(Icon, ownerIcon))
+        {
+            Icon = ownerIcon;
+        }
+
+        _inheritedIcon = ownerIcon;
     }
 
     /// <inheritdoc />
@@ -114,7 +167,7 @@ public class VisualForm : Form
         BackColor = Theme.Current.WindowBackground;
         ForeColor = Theme.Current.Foreground;
         _surface.BackColor = Theme.Current.WindowBackground;
-        NativeWindowTheme.ApplyDarkMode(this);
+        NativeWindowTheme.ApplyDarkMode(this, _windowActive);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)

@@ -28,6 +28,7 @@ namespace Easel.Visuals;
 public static class WindowChrome
 {
     private const int WM_NCCALCSIZE = 0x0083;
+    private const int WM_NCACTIVATE = 0x0086;
     private const int WM_GETMINMAXINFO = 0x0024;
     private const int WM_NCHITTEST = 0x0084;
     private const int WM_NCLBUTTONDOWN = 0x00A1;
@@ -239,6 +240,16 @@ public static class WindowChrome
 
             switch (m.Msg)
             {
+                case WM_NCACTIVATE:
+                    if (topLevel && _setBorderless && _form.FormBorderStyle == FormBorderStyle.None)
+                    {
+                        // 自定义边框接管全部非客户区：不拦截时 DefWindowProc 在失活时会画一帧系统标题栏/白边。
+                        m.Result = (IntPtr)1;
+                        return true;
+                    }
+
+                    break;
+
                 case WM_NCCALCSIZE:
                     if (_setBorderless && _form.FormBorderStyle == FormBorderStyle.None
                         && m.WParam != IntPtr.Zero)

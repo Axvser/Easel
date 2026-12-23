@@ -51,6 +51,27 @@ public sealed class WindowChromeTests
     }
 
     [TestMethod]
+    public void BorderlessChromeSwallowsNativeNonClientActivation()
+    {
+        using var form = CreateForm(out _, out _);
+        try
+        {
+            form.Show();
+            XamlTestSurface.PumpUntil(() => WindowChrome.IsAttached(form) && form.IsHandleCreated);
+            XamlTestSurface.Pump(60);
+
+            var result = SendMessage(form.Handle, 0x0086, IntPtr.Zero, IntPtr.Zero);
+
+            Assert.AreEqual(new IntPtr(1), result,
+                "WM_NCACTIVATE must not reach DefWindowProc on a borderless chrome window");
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
+    [TestMethod]
     public void TitleBarTracksTheClientWidthOnTheSecondaryScreen()
     {
         using var form = CreateForm(out var host, out var bar);
