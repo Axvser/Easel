@@ -198,6 +198,34 @@ public sealed class VisualRenderTypographyInputParityTests
     }
 
     [TestMethod]
+    public void HoverOverADisabledChild_KeepsTheSurfaceHovered()
+    {
+        using var surface = CreateSurface(200, 120);
+        var root = new VC.Border { Background = new SolidColorBrush(Color.FromArgb(20, 20, 20)) };
+        var button = new VC.Button
+        {
+            Width = 100,
+            Height = 30,
+            Text = "off",
+            IsEnabled = false,
+            HorizontalAlignment = XamlHorizontalAlignment.Left,
+            VerticalAlignment = XamlVerticalAlignment.Top,
+        };
+        root.Add(button);
+        surface.Root = root;
+        Layout(surface, 200, 120);
+        var exited = 0;
+        root.PointerExited += (_, _) => exited++;
+
+        var bounds = button.AbsoluteBounds;
+        surface.ProcessPointerMove(new PointF(bounds.X + (bounds.Width / 2f), bounds.Y + (bounds.Height / 2f)));
+
+        Assert.IsTrue(root.IsPointerOver, "hovering a disabled child keeps the enabled ancestors hovered");
+        Assert.AreEqual(0, exited, "the surface must not receive a synthetic PointerExited over a disabled child");
+        Assert.IsFalse(button.IsPointerOver, "the disabled control itself is not hovered");
+    }
+
+    [TestMethod]
     public void TabIndex_OrdersFocusTraversalAndIsTabStopIsHonoured()
     {
         using var surface = CreateSurface(200, 160);

@@ -621,6 +621,8 @@ public class VisualHost : System.Windows.Forms.Control
         {
             RenderCore(graphics, size, new Rectangle(0, 0, size.Width, size.Height));
         }
+
+        FlushNativePlacements();
     }
 
     // 窗口路径不使用帧缓存；先失效，下一次 RenderTo 才会以整帧重建，避免贴出旧画面。
@@ -1174,8 +1176,8 @@ public class VisualHost : System.Windows.Forms.Control
     {
         point = ToLogical(point);
         var hoverTarget = FindElementAt(point);
-        // 禁用子树不进入悬停链，悬停态与按下态保持同一套启用判定。
-        UpdateHover(point, ResolveInputTarget(hoverTarget));
+        // 禁用子树不进入悬停链，但祖先仍要留在链上；否则指针越过禁用控件会合成一次假的根 PointerExited。
+        UpdateHover(point, ResolveHoverTarget(hoverTarget));
         var target = ResolveInputTarget(_capture ?? hoverTarget);
         var args = new VisualPointerEventArgs(point, _buttons, MouseButtons.None, 1, 0, ModifierKeys);
         target?.RaisePointerMoved(args);
@@ -1556,6 +1558,18 @@ public class VisualHost : System.Windows.Forms.Control
     [DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RedrawWindow(
+        IntPtr hWnd,
+        IntPtr lprcUpdate,
+        IntPtr hrgnUpdate,
+        uint flags);
+
+    private const uint RDW_INVALIDATE = 0x0001;
+    private const uint RDW_ALLCHILDREN = 0x0080;
+    private const uint RDW_UPDATENOW = 0x0100;
+
     /// <inheritdoc />
     protected override void WndProc(ref Message m)
     {
@@ -1718,9 +1732,16 @@ public class VisualHost : System.Windows.Forms.Control
     // 岛若在绘制中途就挪走，长一帧里屏幕会同时出现"新位置的岛 + 旧一帧的卡片"，看起来就是画面拖影。
     private void QueueOrApplyNative(NativeElement owner, System.Windows.Forms.Control child, Rectangle physical, bool show, RectangleF visible)
     {
-        if (_rendering)
+        // 手势期间布局可能在输入里跑在绘制之前：子 HWND 若提前挪动就会和屏幕上的父帧错开，
+        // 统一排到 OnPaint 收尾的 FlushNativePlacements 与父帧同帧落位。
+        if (_rendering || IsPointerGestureActive)
         {
             _pendingPlacements[owner] = (child, physical, show, visible);
+            if (!_rendering)
+            {
+                Invalidate();
+            }
+
             return;
         }
 
@@ -1746,12 +1767,14 @@ public class VisualHost : System.Windows.Forms.Control
             return;
         }
 
+        var sizeChanged = false;
         owner.IsBeingPlaced = true;
         try
         {
             var previous = child.Bounds;
             if (previous != physical)
             {
+                sizeChanged = previous.Size != physical.Size;
                 child.Bounds = physical;
                 // 岛占的屏幕区域不会被父窗口绘制（WS_CLIPCHILDREN）；移动后把新旧矩形都标脏，
                 // 下一次父窗口绘制才会把旧位置补画干净。
@@ -1781,7 +1804,18 @@ public class VisualHost : System.Windows.Forms.Control
                    && localVisible.Bottom >= child.Height
             ? (Rectangle?)null
             : localVisible;
-        ApplyNativeRegion(owner, child, clip);
+        var regionChanged = ApplyNativeRegion(owner, child, clip);
+
+        // 缩放/裁剪变更后子 HWND 的 WM_PAINT 还排在消息队列里，DwmFlush 会先把旧内容合成上屏，
+        // 形成拖动分割条时的残影；手势期间当场把新尺寸画完再让父帧提交。
+        if (IsPointerGestureActive && (sizeChanged || regionChanged) && child.IsHandleCreated && child.Visible)
+        {
+            RedrawWindow(
+                child.Handle,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        }
     }
 
     private bool FlushNativePlacements()
@@ -1814,11 +1848,11 @@ public class VisualHost : System.Windows.Forms.Control
 
     // 弹层画在主表面的覆盖层里，子 HWND 永远盖在它上面；把弹层的物理矩形从岛的窗口区域里挖掉，
     // 弹层就能从洞里露出来。CornerRadius > 0 时区域换成圆角矩形。
-    private void ApplyNativeRegion(NativeElement owner, System.Windows.Forms.Control child, Rectangle? clip = null)
+    private bool ApplyNativeRegion(NativeElement owner, System.Windows.Forms.Control child, Rectangle? clip = null)
     {
         if (!child.IsHandleCreated)
         {
-            return;
+            return false;
         }
 
         var cuts = CollectPopupCuts(child.Bounds);
@@ -1831,13 +1865,14 @@ public class VisualHost : System.Windows.Forms.Control
             && Nullable.Equals(previous.Clip, current.Clip)
             && previous.Cuts.SequenceEqual(current.Cuts))
         {
-            return;
+            return false;
         }
 
         _nativeRegionStates[child] = current;
         NativeWindowRegion.Apply(child, corner, current.Cuts, clip);
         // 圆角/挖洞会把原本由岛覆盖的像素还给父窗口；不补画，改半径或关弹层后旧像素会留在角上。
         Invalidate(Rectangle.Inflate(child.Bounds, 1, 1));
+        return true;
     }
 
     // 以 target（表面客户区物理坐标）为坐标系，返回被弹层覆盖的矩形；调用方把它们从窗口区域里减掉。
@@ -2265,7 +2300,7 @@ public class VisualHost : System.Windows.Forms.Control
         base.OnMouseEnter(e);
         // PointToClient 返回物理坐标，悬停链用的是逻辑坐标。
         var point = ToLogical(PointToClient(Cursor.Position));
-        UpdateHover(point, ResolveInputTarget(FindElementAt(point)));
+        UpdateHover(point, ResolveHoverTarget(FindElementAt(point)));
     }
 
     /// <inheritdoc />
@@ -2702,6 +2737,20 @@ public class VisualHost : System.Windows.Forms.Control
                 boundary.Arrange(boundary.Bounds);
             }
 
+            // 边界内部的重排同样要刷新原生岛：尺寸未变的岛也要按新裁剪区重摆窗口区域。
+            foreach (var pair in _nativeChildren.ToArray())
+            {
+                if (pair.Key.Surface == this && pair.Key.IsVisible)
+                {
+                    PlaceNative(pair.Key, pair.Value, pair.Key.AbsoluteBounds);
+                }
+                else
+                {
+                    RemoveNative(pair.Key);
+                }
+            }
+
+            RefreshNativeRegions();
             return;
         }
 
@@ -2766,6 +2815,20 @@ public class VisualHost : System.Windows.Forms.Control
     // 输入目标必须自身与所有祖先都启用；否则这一笔输入整段作废。
     private static VisualElement? ResolveInputTarget(VisualElement? element)
         => element is not null && element.IsEffectivelyEnabled ? element : null;
+
+    // 悬停落在禁用控件上时退到最近的启用祖先，根表面因此不会因为指针掠过禁用按钮而被判为离开。
+    private static VisualElement? ResolveHoverTarget(VisualElement? element)
+    {
+        for (var current = element; current is not null; current = current.ParentElement)
+        {
+            if (current.IsEffectivelyEnabled)
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
 
     private static bool IsInsidePopup(VisualElement element)
     {

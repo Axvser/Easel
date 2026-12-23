@@ -322,6 +322,46 @@ public sealed class NativeElementTests
     }
 
     [TestMethod]
+    public void NativeIslandWaitsForTheFrameDuringAGesture()
+    {
+        using var form = new Form
+        {
+            Size = new Size(320, 220),
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(80, 80),
+        };
+        using var surface = new VisualHost { Dock = DockStyle.Fill };
+        form.Controls.Add(surface);
+        var root = new VC.Canvas { Width = 320, Height = 220 };
+        using var label = new Label { Text = "native" };
+        var native = new VC.NativeElement(label) { Width = 80, Height = 30 };
+        VC.Canvas.SetLeft(native, 20);
+        VC.Canvas.SetTop(native, 20);
+        root.Add(native);
+        surface.Root = root;
+        form.Show();
+        form.Activate();
+        Application.DoEvents();
+        Thread.Sleep(60);
+        Application.DoEvents();
+
+        surface.ProcessPointerDown(new PointF(250f, 150f), MouseButtons.Left);
+        VC.Canvas.SetLeft(native, 160);
+        _ = surface.FindElementAt(new PointF(10f, 10f));
+
+        var oldX = (int)Math.Floor(20f * surface.DpiScale);
+        var newX = (int)Math.Floor(160f * surface.DpiScale);
+        Assert.AreEqual(oldX, label.Bounds.X, "the island waits for the parent frame while a gesture is active");
+
+        surface.InvalidateSurface();
+        surface.Update();
+
+        Assert.AreEqual(newX, label.Bounds.X, "the island lands with the presented frame");
+        surface.ProcessPointerUp(new PointF(250f, 150f), MouseButtons.Left);
+        form.Close();
+    }
+
+    [TestMethod]
     public void AGestureFreezesNativeIslandsAndReleaseRestoresThem()
     {
         using var form = new Form
