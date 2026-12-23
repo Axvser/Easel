@@ -18,8 +18,18 @@
 - 快照输入代理也要挖弹层的洞（`VisualHost.RefreshNativeRegions` 会刷新注册过的代理）；缺它时快照岛上的弹层点不到。
 - 新岛在 `Controls.Add` 前必须 `Visible = false`：句柄按控件默认尺寸在父窗口 (0,0) 创建时，重定向表面会带上窗口左上角那块，随后被整体搬到岛的位置，形成一帧错位画面；`PlaceNative` 在落位后才第一次显示。锚点：`Src/Easel/Visuals/VisualHost.cs` 的 `PlaceNative`。
 - `AutoSize` 原生控件（ToolStrip / StatusStrip / Label）会拒绝布局给的矩形、按 PreferredSize 缩回去，岛比包装元素小；托管期间 `NativeElement` 关掉 AutoSize，测量仍按 `GetPreferredSize`。手势冻结默认关闭（`FreezeNativeIslandsDuringGestures=false`），打开后按元素矩形抓屏而不是窗口尺寸：两者一旦不等，位图铺满元素会被拉伸。锚点：`Src/Easel/Visuals/Controls/NativeElement.cs` 的 `SuppressNativeAutoSize`、`FreezeForGesture`。
+- 手势期间布局可能由输入先行触发（`FindElementAt` / `EnsureLayout`），原生岛若此时直接改子 HWND 会跑到父窗口屏幕帧前面，拖动分割条时岛与父帧错位；`QueueOrApplyNative` 在 `_rendering || IsPointerGestureActive` 时一律排队，由 `OnPaint` 末尾的 `FlushNativePlacements` 落位并 `DwmFlush`。布局边界分支（`EnsureLayoutCore` 早退）也要补摆岛并 `RefreshNativeRegions`。回归：`NativeIslandWaitsForTheFrameDuringAGesture`。
+- 手势中改变原生岛尺寸或裁剪区后，子 HWND 的 `WM_PAINT` 还排在消息队列里，`DwmFlush` 会先把旧内容合成上屏形成残影；`ApplyNativePlacement` 在 `IsPointerGestureActive && (sizeChanged || regionChanged)` 时调用 `RedrawWindow(..., RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN)` 当场画完再提交。
 
 依据：`NativeChildrenTests` / `NativeEmbeddingTests`。
+
+## 禁用控件的悬停链不能清空祖先
+
+指针停在禁用控件上时，`VisualHost` 用 `ResolveHoverTarget` 沿父链找最近启用祖先，而不是把整条悬停链清空：后者会合成一次假的根 `PointerExited`，宿主据此取消正在进行的框选/工具拖拽（`WinForms` Full Demo 划过 Controller 的禁用 Run 按钮即触发）。回归：`HoverOverADisabledChild_KeepsTheSurfaceHovered`。
+
+## 自定义 chrome 失活时的系统边框
+
+`WindowChrome` 接管非客户区后若不拦截 `WM_NCACTIVATE`，`DefWindowProc` 在窗口失活时会画出系统标题栏与浅色边框（Gallery 撕离/回坞瞬间整个窗框变白）；`ChromeSession.HandleMessage` 对无边框顶层窗口把 `WM_NCACTIVATE` 直接返回 1、不交给默认过程。原生标题栏窗口由 `VisualForm.WndProc` 在 `WM_NCACTIVATE` 时调 `NativeWindowTheme.ApplyDarkMode(this, active)`，Dark 下边框/标题恒为 `WindowBackground`、失活文字用 `MutedForeground`。回归：`BorderlessChromeSwallowsNativeNonClientActivation`、`NativeWindowThemeTests.DarkFrameColorsKeepTheBorderDarkWhenInactive`。
 
 ## 视频控件
 
