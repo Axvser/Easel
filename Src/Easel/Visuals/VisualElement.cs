@@ -1,5 +1,7 @@
 ﻿using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using Easel.Animation;
 using Easel.Animation.Sampling;
@@ -300,6 +302,9 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
 
     /// <summary>When true, layout changes inside this element stop here; its parent slot is assumed fixed.</summary>
     public bool IsLayoutBoundary { get; set; }
+
+    // 仅对后代失效生效：元素自身尺寸/摆放变化仍按正常链路上报；Canvas 的尺寸由显式宽高或父级决定。
+    internal virtual bool IsolatesDescendantLayout => false;
 
     internal Size MeasureAvailable => _measureAvailable;
 
@@ -1138,14 +1143,14 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         {
             parent._measureValid = false;
             parent._arrangeValid = false;
-            if (parent.IsLayoutBoundary)
+            if (parent.IsLayoutBoundary || parent.IsolatesDescendantLayout)
             {
                 Surface?.NotifyBoundaryLayoutInvalidated(parent, frameFull: true);
                 return;
             }
         }
 
-        Surface?.InvalidateSurface();
+        Surface?.NotifyLayoutInvalidated(this, frameFull: true);
     }
 
     /// <summary>Marks this element and its ancestors as needing a new arrange pass.</summary>
@@ -1172,14 +1177,14 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         for (var parent = ParentElement; parent is not null; parent = parent.ParentElement)
         {
             parent._arrangeValid = false;
-            if (parent.IsLayoutBoundary)
+            if (parent.IsLayoutBoundary || parent.IsolatesDescendantLayout)
             {
                 Surface?.NotifyBoundaryLayoutInvalidated(parent, frameFull);
                 return;
             }
         }
 
-        Surface?.NotifyArrangeInvalidated(frameFull);
+        Surface?.NotifyLayoutInvalidated(this, frameFull);
     }
 
     /// <summary>Requests a repaint of the hosting surface without a new layout pass.</summary>
@@ -1242,7 +1247,8 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
     {
         // Render walks leaf → root: 3D, Transform, then Bounds. The inverse therefore has to undo the root first;
         // doing it leaf-first scales the ancestors' Bounds translation again and drifts at every zoom.
-        var chain = new List<VisualElement>();
+        var chain = PointChain;
+        chain.Clear();
         for (var current = this; current is not null; current = current.ParentElement)
         {
             chain.Add(current);
@@ -1256,11 +1262,7 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
             point.Y -= current.Bounds.Y;
             if (current.HasTransform)
             {
-                using var inverse = current.Transform.Clone();
-                inverse.Invert();
-                var points = new[] { point };
-                inverse.TransformPoints(points);
-                point = points[0];
+                point = Visual.InverseTransformPoint(current.Transform, point);
             }
 
             if (current.Transform3D is { IsIdentity: false } transform3D)
@@ -1271,11 +1273,15 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
             }
         }
 
+        chain.Clear();
         return point;
     }
 
+    [ThreadStatic] private static List<VisualElement>? s_pointChain;
+
+    private static List<VisualElement> PointChain => s_pointChain ??= new List<VisualElement>(16);
+
     /// <summary>Converts this element's local point into the surface's client coordinates.</summary>
-    /// <param name="localPoint">A point in this element's local coordinates.</param>
     public PointF PointToSurface(PointF localPoint)
     {
         var point = localPoint;
@@ -1290,9 +1296,7 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
 
             if (current.HasTransform)
             {
-                var points = new[] { point };
-                current.Transform.TransformPoints(points);
-                point = points[0];
+                point = Visual.TransformPoint(current.Transform, point);
             }
 
             point.X += current.Bounds.X;
@@ -1302,15 +1306,120 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         return point;
     }
 
+    // 只有显式覆写 GetInvalidationBounds 的无界命中元素才信任它的局部绘制范围；其余保持保守整面。
+    private static readonly ConditionalWeakTable<Type, StrongBox<bool>> ExplicitInvalidationBoundsTypes = new();
+
+    private static bool HasExplicitInvalidationBounds(Type type)
+    {
+        if (ExplicitInvalidationBoundsTypes.TryGetValue(type, out var cached))
+        {
+            return cached.Value;
+        }
+
+        var explicitBounds = false;
+        for (var current = type; current is not null && current != typeof(VisualElement); current = current.BaseType)
+        {
+#pragma warning disable IL2070 // 运行时的具体类型只能反射读取；Easel 不作为裁剪发布的目标。
+            if (current.GetMethod(
+                    "GetInvalidationBounds",
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is not null)
+#pragma warning restore IL2070
+            {
+                explicitBounds = true;
+                break;
+            }
+        }
+
+        var box = new StrongBox<bool>(explicitBounds);
+        return ExplicitInvalidationBoundsTypes.GetValue(type, _ => box).Value;
+    }
+
+    internal override bool TryGetExplicitRenderBounds(out RectangleF bounds)
+    {
+        bounds = default;
+        if (!UnboundedHitTest || !HasExplicitInvalidationBounds(GetType()))
+        {
+            return false;
+        }
+
+        var local = GetInvalidationBounds();
+        if (local.Width <= 0f || local.Height <= 0f
+            || float.IsNaN(local.Width) || float.IsNaN(local.Height)
+            || float.IsInfinity(local.Width) || float.IsInfinity(local.Height))
+        {
+            return false;
+        }
+
+        bounds = GetAbsoluteBounds(local);
+        if (bounds.Width <= 0f || bounds.Height <= 0f
+            || float.IsNaN(bounds.Width) || float.IsNaN(bounds.Height)
+            || float.IsInfinity(bounds.Width) || float.IsInfinity(bounds.Height))
+        {
+            return false;
+        }
+
+        bounds.Inflate(32f, 32f);
+        return true;
+    }
+
     /// <summary>Returns this element's transformed rectangle in the surface's client coordinates.</summary>
     public RectangleF AbsoluteBounds
         => GetAbsoluteBounds(new RectangleF(0f, 0f, Bounds.Width, Bounds.Height));
+
+    // 把表面矩形裁进本元素及祖先的 Clip/ClipToBounds：布局边界用它把重画范围限制在真正可见的视口里。
+    internal RectangleF ClipSurfaceBounds(RectangleF surfaceBounds)
+    {
+        var bounds = surfaceBounds;
+        for (var current = this;
+             current is not null && bounds.Width > 0f && bounds.Height > 0f;
+             current = current.ParentElement)
+        {
+            if (current.Clip is { } clip)
+            {
+                bounds = RectangleF.Intersect(bounds, current.GetAbsoluteBounds(clip));
+            }
+            else if (current.ClipToBounds)
+            {
+                bounds = RectangleF.Intersect(bounds, current.AbsoluteBounds);
+            }
+        }
+
+        return bounds;
+    }
 
     /// <summary>The local rectangle that a repaint of this element must cover.</summary>
     /// <remarks>An element that draws inside a small part of a large bounds (a link spanning the canvas, for
     /// example) can narrow the damage rectangle and avoid repainting the whole surface at animation rate.</remarks>
     protected virtual RectangleF GetInvalidationBounds()
         => new(0f, 0f, Bounds.Width, Bounds.Height);
+
+    // Canvas 只改子项位置时，把旧包围盒按父级到表面的位移平移到新位置；非仿射投影交给整面重画。
+    private static bool TryTranslateMovementDamage(
+        Canvas parent, RectangleF oldDamage, float dx, float dy, out RectangleF damage)
+    {
+        damage = oldDamage;
+        for (VisualElement? current = parent; current is not null; current = current.ParentElement)
+        {
+            if (current.Transform3D is { IsIdentity: false })
+            {
+                return false;
+            }
+        }
+
+        var origin = parent.PointToSurface(PointF.Empty);
+        var moved = parent.PointToSurface(new PointF(dx, dy));
+        var moveX = moved.X - origin.X;
+        var moveY = moved.Y - origin.Y;
+        if (!IsFiniteFloat(moveX) || !IsFiniteFloat(moveY))
+        {
+            return false;
+        }
+
+        damage = new RectangleF(oldDamage.X + moveX, oldDamage.Y + moveY, oldDamage.Width, oldDamage.Height);
+        return true;
+    }
+
+    private static bool IsFiniteFloat(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
     // 移动一个元素时，旧/新包围盒能否覆盖全部变化；子树有任何越界绘制就交给整面重画。
     internal bool TryCollectMovementDamage(out RectangleF damage)
@@ -1321,10 +1430,14 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
             return false;
         }
 
-        if (AccumulateSubtreeBounds(this) is { } bounds)
+        if (TryCollectLocalContentBounds(this, out var local))
         {
-            bounds.Inflate(2f, 2f);
-            damage = bounds;
+            var bounds = GetAbsoluteBounds(local);
+            if (bounds.Width > 0f && bounds.Height > 0f)
+            {
+                bounds.Inflate(2f, 2f);
+                damage = bounds;
+            }
         }
 
         return true;
@@ -1356,27 +1469,58 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         return false;
     }
 
-    private static RectangleF? AccumulateSubtreeBounds(Visual visual)
+    // 在本元素局部坐标系里合并自身矩形与子树矩形：每个后代只处理一次，不再逐节点沿祖先链重算表面变换。
+    private static bool TryCollectLocalContentBounds(Visual visual, out RectangleF bounds)
     {
-        RectangleF? bounds = visual.GetSurfaceBounds() is { Width: > 0f, Height: > 0f } own ? own : null;
+        bounds = new RectangleF(0f, 0f, visual.Bounds.Width, visual.Bounds.Height);
+        var any = bounds.Width > 0f && bounds.Height > 0f;
         if (visual is not ContainerVisual container)
         {
-            return bounds;
+            return any;
         }
 
         var children = container.Children;
         for (var index = 0; index < children.Count; index++)
         {
             var child = children[index];
-            if (child is null || AccumulateSubtreeBounds(child) is not { } childBounds)
+            if (child is null || !TryCollectChildBoundsInParent(child, out var childBounds))
             {
                 continue;
             }
 
-            bounds = bounds is { } current ? RectangleF.Union(current, childBounds) : childBounds;
+            bounds = any ? RectangleF.Union(bounds, childBounds) : childBounds;
+            any = true;
         }
 
-        return bounds;
+        return any;
+    }
+
+    // 返回 child 子树在父级局部坐标系里的包围盒：先按 child.Transform 变换局部包围盒，再加 Bounds 偏移。
+    private static bool TryCollectChildBoundsInParent(Visual visual, out RectangleF bounds)
+    {
+        if (!TryCollectLocalContentBounds(visual, out var local))
+        {
+            bounds = RectangleF.Empty;
+            return false;
+        }
+
+        if (visual.HasTransform && visual.Transform is { } matrix)
+        {
+            var topLeft = Visual.TransformPoint(matrix, new PointF(local.Left, local.Top));
+            var topRight = Visual.TransformPoint(matrix, new PointF(local.Right, local.Top));
+            var bottomLeft = Visual.TransformPoint(matrix, new PointF(local.Left, local.Bottom));
+            var bottomRight = Visual.TransformPoint(matrix, new PointF(local.Right, local.Bottom));
+            var minX = Math.Min(Math.Min(topLeft.X, topRight.X), Math.Min(bottomLeft.X, bottomRight.X));
+            var minY = Math.Min(Math.Min(topLeft.Y, topRight.Y), Math.Min(bottomLeft.Y, bottomRight.Y));
+            var maxX = Math.Max(Math.Max(topLeft.X, topRight.X), Math.Max(bottomLeft.X, bottomRight.X));
+            var maxY = Math.Max(Math.Max(topLeft.Y, topRight.Y), Math.Max(bottomLeft.Y, bottomRight.Y));
+            local = new RectangleF(minX, minY, Math.Max(0f, maxX - minX), Math.Max(0f, maxY - minY));
+        }
+
+        local.X += visual.Bounds.X;
+        local.Y += visual.Bounds.Y;
+        bounds = local;
+        return true;
     }
 
     // 线性部分完全一致、只有 OffsetX/OffsetY 变化，才算整帧可平移的纯平移。
@@ -1409,15 +1553,57 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
 
     private RectangleF GetAbsoluteBounds(RectangleF local)
     {
-        // A scaled/rotated element is no longer axis-aligned; use the transformed corners.
-        var topLeft = PointToSurface(new PointF(local.Left, local.Top));
-        var topRight = PointToSurface(new PointF(local.Right, local.Top));
-        var bottomLeft = PointToSurface(new PointF(local.Left, local.Bottom));
-        var bottomRight = PointToSurface(new PointF(local.Right, local.Bottom));
-        var minX = Math.Min(Math.Min(topLeft.X, topRight.X), Math.Min(bottomLeft.X, bottomRight.X));
-        var minY = Math.Min(Math.Min(topLeft.Y, topRight.Y), Math.Min(bottomLeft.Y, bottomRight.Y));
-        var maxX = Math.Max(Math.Max(topLeft.X, topRight.X), Math.Max(bottomLeft.X, bottomRight.X));
-        var maxY = Math.Max(Math.Max(topLeft.Y, topRight.Y), Math.Max(bottomLeft.Y, bottomRight.Y));
+        // A scaled/rotated element is no longer axis-aligned; walk all four corners through one ancestor sweep.
+        var x0 = local.Left;
+        var y0 = local.Top;
+        var x1 = local.Right;
+        var y1 = local.Top;
+        var x2 = local.Left;
+        var y2 = local.Bottom;
+        var x3 = local.Right;
+        var y3 = local.Bottom;
+
+        for (var current = this; current is not null; current = current.ParentElement)
+        {
+            if (current.Transform3D is { IsIdentity: false } transform3D)
+            {
+                var projection = new Projection3D(
+                    new RectangleF(0f, 0f, current.Bounds.Width, current.Bounds.Height),
+                    transform3D);
+                var p0 = projection.Map(new PointF(x0, y0));
+                var p1 = projection.Map(new PointF(x1, y1));
+                var p2 = projection.Map(new PointF(x2, y2));
+                var p3 = projection.Map(new PointF(x3, y3));
+                x0 = p0.X; y0 = p0.Y;
+                x1 = p1.X; y1 = p1.Y;
+                x2 = p2.X; y2 = p2.Y;
+                x3 = p3.X; y3 = p3.Y;
+            }
+
+            if (current.HasTransform)
+            {
+                var transform = current.Transform;
+                var p0 = Visual.TransformPoint(transform, new PointF(x0, y0));
+                var p1 = Visual.TransformPoint(transform, new PointF(x1, y1));
+                var p2 = Visual.TransformPoint(transform, new PointF(x2, y2));
+                var p3 = Visual.TransformPoint(transform, new PointF(x3, y3));
+                x0 = p0.X; y0 = p0.Y;
+                x1 = p1.X; y1 = p1.Y;
+                x2 = p2.X; y2 = p2.Y;
+                x3 = p3.X; y3 = p3.Y;
+            }
+
+            var bounds = current.Bounds;
+            x0 += bounds.X; y0 += bounds.Y;
+            x1 += bounds.X; y1 += bounds.Y;
+            x2 += bounds.X; y2 += bounds.Y;
+            x3 += bounds.X; y3 += bounds.Y;
+        }
+
+        var minX = Math.Min(Math.Min(x0, x1), Math.Min(x2, x3));
+        var minY = Math.Min(Math.Min(y0, y1), Math.Min(y2, y3));
+        var maxX = Math.Max(Math.Max(x0, x1), Math.Max(x2, x3));
+        var maxY = Math.Max(Math.Max(y0, y1), Math.Max(y2, y3));
         return new RectangleF(minX, minY, Math.Max(0f, maxX - minX), Math.Max(0f, maxY - minY));
     }
 
@@ -1437,14 +1623,11 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
             return;
         }
 
+        // 拆解期间清样式/资源会改属性值；抑制隐式过渡，免得给已释放的元素再起一趟动画。
+        _transitionHold = true;
+
         // 宿主行为先摘掉：它们握着宿主的事件与部件订阅，不能等到子元素释放完再断。
         DetachHostBehaviors();
-
-        // 元素被拆掉时动画必须停下并把层位落回本地层；否则调度器会继续往一个已释放的节点写值。
-        if (VisualTransition.HasActive(this))
-        {
-            VisualTransition.Stop(this);
-        }
 
         // 样式应用握着本元素的 PropertyChanged 订阅；释放时摘掉，避免事件把已释放对象拉回来。
         _styleApplication?.Apply(null);
@@ -1496,6 +1679,12 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         }
 
         Children.Clear();
+
+        // 元素被拆掉时动画必须停下并把层位落回本地层；放在最后，样式摘除引发的属性变更已被抑制。
+        if (VisualTransition.HasActive(this))
+        {
+            VisualTransition.Stop(this);
+        }
     }
 
     /// <inheritdoc />
@@ -1602,11 +1791,24 @@ public abstract partial class VisualElement : ContainerVisual, IDisposable
         else if (ReferenceEquals(e.Property, Canvas.LeftProperty)
                  || ReferenceEquals(e.Property, Canvas.TopProperty))
         {
-            // 画布坐标只让父级重新摆放这一项；旧/新包围盒都记进脏区，帧缓存就不必整面重画。
-            if (Surface is { } surface && TryCollectMovementDamage(out var oldDamage))
+            // 画布坐标只让父级重新摆放这一项；旧/新包围盒都记进脏区，帧缓存和窗口路径都不必整面重画。
+            if (Surface is { } surface
+                && TryCollectMovementDamage(out var oldDamage)
+                && oldDamage.Width > 0f && oldDamage.Height > 0f)
             {
-                surface.RecordLocalMove(this, oldDamage);
-                InvalidateArrangeLocal();
+                if (ParentElement is Canvas canvas
+                    && canvas.TryGetChildBounds(this, out var targetBounds)
+                    && TryTranslateMovementDamage(
+                        canvas, oldDamage, targetBounds.X - Bounds.X, targetBounds.Y - Bounds.Y, out var predictedDamage))
+                {
+                    surface.RecordLocalMove(this, oldDamage, predictedDamage);
+                    InvalidateArrangeLocal();
+                }
+                else
+                {
+                    surface.RecordLocalMove(this, oldDamage, null);
+                    ParentElement?.InvalidateArrange();
+                }
             }
             else
             {

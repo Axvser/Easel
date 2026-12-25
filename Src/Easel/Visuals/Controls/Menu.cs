@@ -325,11 +325,10 @@ public class VisualMenuItemContainer : TemplatedControl
         {
             if (IsHighlighted)
             {
-                using var background = new SolidBrush(theme.Selection);
-                using var path = XamlDrawing.RoundedRectangle(
+                using var path = XamlDrawing.RentRoundedRectangle(
                     new RectangleF(bounds.X, bounds.Y + 2f, bounds.Width, Math.Max(0f, bounds.Height - 4f)),
                     3f);
-                graphics.FillPath(background, path);
+                XamlDrawing.FillPath(graphics, theme.Selection, path.Path);
             }
 
             VisualText.Draw(this,
@@ -346,30 +345,38 @@ public class VisualMenuItemContainer : TemplatedControl
 
         if (item.IsSeparator)
         {
-            using var separator = new Pen(theme.ControlBorder, 1f);
             var middle = bounds.Top + (bounds.Height / 2f);
-            graphics.DrawLine(separator, bounds.Left + 6f, middle, Math.Max(bounds.Left + 6f, bounds.Right - 6f), middle);
+            XamlDrawing.DrawLine(
+                graphics,
+                theme.ControlBorder,
+                1f,
+                bounds.Left + 6f,
+                middle,
+                Math.Max(bounds.Left + 6f, bounds.Right - 6f),
+                middle);
             return;
         }
 
         if (IsHighlighted && item.IsEnabled)
         {
-            using var background = new SolidBrush(theme.Selection);
-            using var path = XamlDrawing.RoundedRectangle(
+            using var path = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(bounds.X, bounds.Y + 1f, bounds.Width, Math.Max(0f, bounds.Height - 2f)),
                 3f);
-            graphics.FillPath(background, path);
+            XamlDrawing.FillPath(graphics, theme.Selection, path.Path);
         }
 
         if (item.IsChecked)
         {
-            using var check = new Pen(theme.Accent, 1.6f);
-            graphics.DrawLines(check, new[]
-            {
-                new PointF(bounds.Left + 5f, bounds.Top + 14f),
-                new PointF(bounds.Left + 9f, bounds.Top + 18f),
-                new PointF(bounds.Left + 16f, bounds.Top + 9f),
-            });
+            XamlDrawing.DrawLines(
+                graphics,
+                theme.Accent,
+                1.6f,
+                new[]
+                {
+                    new PointF(bounds.Left + 5f, bounds.Top + 14f),
+                    new PointF(bounds.Left + 9f, bounds.Top + 18f),
+                    new PointF(bounds.Left + 16f, bounds.Top + 9f),
+                });
         }
 
         var text = new Rectangle(
@@ -407,10 +414,9 @@ public class VisualMenuItemContainer : TemplatedControl
 
         if (item.Items.Count > 0)
         {
-            using var arrow = new SolidBrush(foreground);
             var x = bounds.Right - 9f;
             var y = bounds.Top + (bounds.Height / 2f);
-            graphics.FillPolygon(arrow, new[]
+            XamlDrawing.FillPolygon(graphics, foreground, new[]
             {
                 new PointF(x - 3f, y - 4f),
                 new PointF(x + 2f, y),
@@ -676,9 +682,10 @@ public class VisualContextMenu : VisualPopup
             var row = _rows[index];
             if (item.IsSeparator)
             {
-                using var separator = new Pen(theme.ControlBorder, 1f);
-                graphics.DrawLine(
-                    separator,
+                XamlDrawing.DrawLine(
+                    graphics,
+                    theme.ControlBorder,
+                    1f,
                     row.Left + 6f,
                     row.Top + (row.Height / 2f),
                     row.Right - 6f,
@@ -688,21 +695,23 @@ public class VisualContextMenu : VisualPopup
 
             if (index == _highlight && item.IsEnabled)
             {
-                using var background = new SolidBrush(theme.Selection);
-                using var path = XamlDrawing.RoundedRectangle(new RectangleF(row.X, row.Y + 1f, row.Width, row.Height - 2f), 3f);
-                graphics.FillPath(background, path);
+                using var path = XamlDrawing.RentRoundedRectangle(new RectangleF(row.X, row.Y + 1f, row.Width, row.Height - 2f), 3f);
+                XamlDrawing.FillPath(graphics, theme.Selection, path.Path);
             }
 
             var foreground = item.IsEnabled ? normalForeground : theme.DisabledForeground;
             if (item.IsChecked)
             {
-                using var check = new Pen(theme.Accent, 1.6f);
-                graphics.DrawLines(check, new[]
-                {
-                    new PointF(row.Left + 5f, row.Top + 14f),
-                    new PointF(row.Left + 9f, row.Top + 18f),
-                    new PointF(row.Left + 16f, row.Top + 9f),
-                });
+                XamlDrawing.DrawLines(
+                    graphics,
+                    theme.Accent,
+                    1.6f,
+                    new[]
+                    {
+                        new PointF(row.Left + 5f, row.Top + 14f),
+                        new PointF(row.Left + 9f, row.Top + 18f),
+                        new PointF(row.Left + 16f, row.Top + 9f),
+                    });
             }
 
             var text = new Rectangle(
@@ -743,10 +752,9 @@ public class VisualContextMenu : VisualPopup
 
             if (item.Items.Count > 0)
             {
-                using var arrow = new SolidBrush(foreground);
                 var x = row.Right - 9f;
                 var y = row.Top + (row.Height / 2f);
-                graphics.FillPolygon(arrow, new[]
+                XamlDrawing.FillPolygon(graphics, foreground, new[]
                 {
                     new PointF(x - 3f, y - 4f),
                     new PointF(x + 2f, y),
@@ -1353,10 +1361,9 @@ public class VisualMenu : TemplatedControl
             var active = index == _hover || (_open is not null && index == _openIndex);
             if (active)
             {
-                using var background = new SolidBrush(theme.Selection);
-                using var path = XamlDrawing.RoundedRectangle(
+                using var path = XamlDrawing.RentRoundedRectangle(
                     new RectangleF(header.X, header.Y + 2f, header.Width, header.Height - 4f), 3f);
-                graphics.FillPath(background, path);
+                XamlDrawing.FillPath(graphics, theme.Selection, path.Path);
             }
 
             VisualText.Draw(this,

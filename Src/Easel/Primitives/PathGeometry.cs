@@ -18,9 +18,15 @@ internal static class SvgPathParser
     public static GraphicsPath Parse(string? data)
     {
         var path = new GraphicsPath();
+        ParseInto(path, data);
+        return path;
+    }
+
+    internal static void ParseInto(GraphicsPath path, string? data)
+    {
         if (string.IsNullOrWhiteSpace(data))
         {
-            return path;
+            return;
         }
 
         var tokens = TokenPattern.Matches(data).Cast<Match>().Select(static match => match.Value).ToArray();
@@ -177,16 +183,16 @@ internal static class SvgPathParser
                         break;
                     }
                     default:
-                        return path;
+                        return;
                 }
             }
             catch (IndexOutOfRangeException)
             {
-                return path;
+                return;
             }
         }
 
-        return path;
+        return;
     }
 
     private static void AddQuadratic(GraphicsPath path, PointF start, PointF control, PointF end)

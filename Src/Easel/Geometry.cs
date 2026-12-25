@@ -33,6 +33,15 @@ public abstract class Geometry
     /// <param name="bounds">The space the drawing gives this geometry.</param>
     public abstract GraphicsPath ToPath(RectangleF bounds);
 
+    internal virtual void AppendPath(GraphicsPath path, RectangleF bounds)
+    {
+        using var source = ToPath(bounds);
+        if (source.PointCount > 0)
+        {
+            path.AddPath(source, connect: false);
+        }
+    }
+
     /// <summary>Parses SVG path data into a <see cref="PathGeometry"/>.</summary>
     /// <param name="data">The path data.</param>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
@@ -49,6 +58,10 @@ public abstract class Geometry
     private sealed class EmptyGeometry : Geometry
     {
         public override GraphicsPath ToPath(RectangleF bounds) => new();
+
+        internal override void AppendPath(GraphicsPath path, RectangleF bounds)
+        {
+        }
     }
 }
 
@@ -72,9 +85,12 @@ public sealed class LineGeometry : Geometry
     public override GraphicsPath ToPath(RectangleF bounds)
     {
         var path = new GraphicsPath();
-        path.AddLine(StartPoint, EndPoint);
+        AppendPath(path, bounds);
         return path;
     }
+
+    internal override void AppendPath(GraphicsPath path, RectangleF bounds)
+        => path.AddLine(StartPoint, EndPoint);
 }
 
 /// <summary>A rectangle with independently rounded corners.</summary>
@@ -95,11 +111,17 @@ public sealed class RectangleGeometry : Geometry
     /// <inheritdoc />
     public override GraphicsPath ToPath(RectangleF bounds)
     {
-        var rect = Rect.IsEmpty ? bounds : Rect;
         var path = new GraphicsPath();
+        AppendPath(path, bounds);
+        return path;
+    }
+
+    internal override void AppendPath(GraphicsPath path, RectangleF bounds)
+    {
+        var rect = Rect.IsEmpty ? bounds : Rect;
         if (rect.Width <= 0f || rect.Height <= 0f)
         {
-            return path;
+            return;
         }
 
         var radiusX = Math.Min(Math.Max(0f, RadiusX), rect.Width / 2f);
@@ -107,7 +129,7 @@ public sealed class RectangleGeometry : Geometry
         if (radiusX <= 0f || radiusY <= 0f)
         {
             path.AddRectangle(rect);
-            return path;
+            return;
         }
 
         var diameterX = radiusX * 2f;
@@ -117,7 +139,6 @@ public sealed class RectangleGeometry : Geometry
         path.AddArc(rect.Right - diameterX, rect.Bottom - diameterY, diameterX, diameterY, 0f, 90f);
         path.AddArc(rect.X, rect.Bottom - diameterY, diameterX, diameterY, 90f, 90f);
         path.CloseFigure();
-        return path;
     }
 }
 
@@ -133,15 +154,20 @@ public sealed class EllipseGeometry : Geometry
     /// <inheritdoc />
     public override GraphicsPath ToPath(RectangleF bounds)
     {
-        var rect = Rect.IsEmpty ? bounds : Rect;
         var path = new GraphicsPath();
+        AppendPath(path, bounds);
+        return path;
+    }
+
+    internal override void AppendPath(GraphicsPath path, RectangleF bounds)
+    {
+        var rect = Rect.IsEmpty ? bounds : Rect;
         if (rect.Width <= 0f || rect.Height <= 0f)
         {
-            return path;
+            return;
         }
 
         path.AddEllipse(rect);
-        return path;
     }
 }
 
@@ -191,26 +217,18 @@ public sealed class GeometryGroup : Geometry
     /// <inheritdoc />
     public override GraphicsPath ToPath(RectangleF bounds)
     {
-        var path = new GraphicsPath
-        {
-            FillMode = FillRule == FillRule.Nonzero ? FillMode.Winding : FillMode.Alternate,
-        };
+        var path = new GraphicsPath();
+        AppendPath(path, bounds);
+        return path;
+    }
 
+    internal override void AppendPath(GraphicsPath path, RectangleF bounds)
+    {
+        path.FillMode = FillRule == FillRule.Nonzero ? FillMode.Winding : FillMode.Alternate;
         foreach (var child in Children)
         {
-            if (child is null)
-            {
-                continue;
-            }
-
-            using var childPath = child.ToPath(bounds);
-            if (childPath.PointCount > 0)
-            {
-                path.AddPath(childPath, connect: false);
-            }
+            child?.AppendPath(path, bounds);
         }
-
-        return path;
     }
 }
 
@@ -236,5 +254,12 @@ public sealed class PathGeometry : Geometry
 
     /// <inheritdoc />
     public override GraphicsPath ToPath(RectangleF bounds)
-        => Controls.Shapes.SvgPathParser.Parse(Data);
+    {
+        var path = new GraphicsPath();
+        AppendPath(path, bounds);
+        return path;
+    }
+
+    internal override void AppendPath(GraphicsPath path, RectangleF bounds)
+        => Controls.Shapes.SvgPathParser.ParseInto(path, Data);
 }

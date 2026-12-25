@@ -126,6 +126,42 @@ public abstract class Visual : WinformsObject
 
     private static PointF[] TransformPointBuffer => _transformPointBuffer ??= new PointF[1];
 
+    // 单点正变换复用线程缓冲：不建单点数组。逆变换直接按六个分量求逆，只在奇异矩阵上回退到 Clone/Invert。
+    internal static PointF TransformPoint(Matrix matrix, PointF point)
+    {
+        var buffer = TransformPointBuffer;
+        buffer[0] = point;
+        matrix.TransformPoints(buffer);
+        return buffer[0];
+    }
+
+    internal static PointF InverseTransformPoint(Matrix matrix, PointF point)
+    {
+        float a, b, c, d, dx, dy;
+        var elements = matrix.Elements;
+        a = elements[0];
+        b = elements[1];
+        c = elements[2];
+        d = elements[3];
+        dx = elements[4];
+        dy = elements[5];
+        var det = ((double)a * d) - ((double)b * c);
+        if (det == 0d || double.IsNaN(det) || double.IsInfinity(det))
+        {
+            // 奇异矩阵沿旧路径让 Matrix.Invert 抛它原来的异常。
+            using var inverse = matrix.Clone();
+            inverse.Invert();
+            var fallback = TransformPointBuffer;
+            fallback[0] = point;
+            inverse.TransformPoints(fallback);
+            return fallback[0];
+        }
+
+        var x = ((d * point.X) - (c * point.Y) + (c * dy) - (d * dx)) / det;
+        var y = ((-b * point.X) + (a * point.Y) + (b * dx) - (a * dy)) / det;
+        return new PointF((float)x, (float)y);
+    }
+
     // 当前帧的脏区（表面逻辑坐标）。只在 VisualHost 的 RenderCore 内推入，遍历结束即恢复。
     [ThreadStatic] private static RectangleF _renderDamage;
 
@@ -190,7 +226,7 @@ public abstract class Visual : WinformsObject
 
         if (_cullToDamage)
         {
-            return IntersectsRenderDamage(child, _renderDamage);
+            return IntersectsRenderDamage(child);
         }
 
         return IsInsideVisibleClip(child);
@@ -243,53 +279,82 @@ public abstract class Visual : WinformsObject
         return _renderGraphics.IsVisible(bounds);
     }
 
-    private static bool IntersectsRenderDamage(Visual visual, RectangleF damage)
+    // 脏区剔除：多条不相邻脏区共用一次表面包围盒计算；位图缓存、效果、变换与无界命中保守放行。
+    private static bool IntersectsRenderDamage(Visual visual)
     {
         if (!visual.IsVisible || visual.Opacity <= 0d)
         {
             return false;
         }
 
-        // 位图缓存、效果、变换与无界命中的绘制范围不受 Bounds 约束，保守起见照画。
+        // 位图缓存、效果与 3D 投影的绘制范围不受 Bounds 约束，保守起见照画。
         if (visual.CacheAsBitmap
             || visual.Effect is not null
             || visual.OpacityMask is not null
-            || (visual.Transform3D is not null)
-            || visual.HasTransform
-            || visual.UnboundedHitTest)
+            || (visual.Transform3D is not null))
         {
             return true;
         }
 
-        var bounds = _renderIdentity
-            ? new RectangleF(
-                visual.Bounds.X + _renderOffsetX,
-                visual.Bounds.Y + _renderOffsetY,
-                visual.Bounds.Width,
-                visual.Bounds.Height)
-            : visual.GetSurfaceBounds();
+        RectangleF bounds;
+        if (visual.UnboundedHitTest)
+        {
+            if (!visual.TryGetExplicitRenderBounds(out bounds))
+            {
+                return true;
+            }
+        }
+        else if (visual.HasTransform)
+        {
+            return true;
+        }
+        else
+        {
+            bounds = _renderIdentity
+                ? new RectangleF(
+                    visual.Bounds.X + _renderOffsetX,
+                    visual.Bounds.Y + _renderOffsetY,
+                    visual.Bounds.Width,
+                    visual.Bounds.Height)
+                : visual.GetSurfaceBounds();
+            bounds.Inflate(DamageCullMargin, DamageCullMargin);
+        }
+
         if (bounds.Width > 0f && bounds.Height > 0f)
         {
-            bounds.Inflate(DamageCullMargin, DamageCullMargin);
-            if (bounds.IntersectsWith(damage))
+            if (bounds.IntersectsWith(_renderDamage))
             {
                 return true;
             }
         }
 
+        // 无界命中且交出显式绘制范围的元素，其绘制范围就是剔除契约；不再按 Bounds 递归子项。
+        if (visual.UnboundedHitTest)
+        {
+            return false;
+        }
+
         // 未裁剪的容器允许子项越界绘制；零尺寸容器（在栈里被量成 0 高）同样要检查子项，
         // 否则父级的脏区剔除会把它连同整棵子树一起丢掉。
-        if (visual is ContainerVisual container && !visual.ClipToBounds)
+        if (visual is ContainerVisual container && !container.ClipToBounds)
         {
             foreach (var child in container.Children)
             {
-                if (child is not null && IntersectsRenderDamage(child, damage))
+                if (child is not null && IntersectsRenderDamage(child))
                 {
                     return true;
                 }
             }
         }
 
+        return false;
+    }
+
+    // 无界命中默认按「整棵必画」处理；显式覆写失效包围盒的派生类（例如铺满画布却只画曲线的连线）
+    // 可以交出更窄的绘制范围，供局部分块重画时剔除。
+    internal virtual bool TryGetExplicitRenderBounds(out RectangleF bounds)
+    {
+        bounds = default;
         return false;
     }
 
@@ -332,12 +397,9 @@ public abstract class Visual : WinformsObject
 
             if (current.HasTransform && current.Transform is { } transform)
             {
-                // Elements 每次返回新数组；剔除会按节点反复取包围盒，这里改用可复用的单点缓冲。
-                var buffer = TransformPointBuffer;
-                buffer[0] = new PointF(x, y);
-                transform.TransformPoints(buffer);
-                x = buffer[0].X;
-                y = buffer[0].Y;
+                var transformed = TransformPoint(transform, new PointF(x, y));
+                x = transformed.X;
+                y = transformed.Y;
             }
 
             x += current.Bounds.X;
@@ -538,11 +600,7 @@ public abstract class Visual : WinformsObject
 
         if (HasTransform)
         {
-            using var inverse = Transform.Clone();
-            inverse.Invert();
-            var points = new[] { local };
-            inverse.TransformPoints(points);
-            local = points[0];
+            local = InverseTransformPoint(Transform, local);
         }
 
         if (Transform3D is { IsIdentity: false } transform3D)
@@ -659,11 +717,7 @@ public abstract class Visual : WinformsObject
         local.Y -= Bounds.Y;
         if (HasTransform)
         {
-            using var inverse = Transform.Clone();
-            inverse.Invert();
-            var points = new[] { local };
-            inverse.TransformPoints(points);
-            local = points[0];
+            local = InverseTransformPoint(Transform, local);
         }
 
         if (Transform3D is { IsIdentity: false } transform3D)
@@ -705,10 +759,9 @@ public abstract class Visual : WinformsObject
 
     // 3D 路径的内容缓存：只按尺寸失效，变换与透明度变化复用同一张子树位图。
     private Bitmap EnsureContentCache(int width, int height)
-    {
-        using var identity = new Matrix();
-        return EnsureCache(width, height, new CacheKey(width, height, identity, null));
-    }
+        => EnsureCache(width, height, new CacheKey(width, height, SharedIdentityTransform, null));
+
+    private static readonly Matrix SharedIdentityTransform = new();
 
     private Bitmap EnsureCache(int width, int height, CacheKey key)
     {
@@ -1246,10 +1299,10 @@ public class ContainerVisual : Visual
             return;
         }
 
-        using var path = Easel.Controls.XamlDrawing.RoundedRectangle(
+        using var path = Easel.Controls.XamlDrawing.RentRoundedRectangle(
             new RectangleF(0f, 0f, Bounds.Width, Bounds.Height),
             CornerRadius);
-        background.FillPath(graphics, path);
+        background.FillPath(graphics, path.Path);
     }
 
     /// <inheritdoc />

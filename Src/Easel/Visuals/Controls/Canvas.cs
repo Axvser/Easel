@@ -19,6 +19,9 @@ namespace Easel.Visuals.Controls;
 /// </remarks>
 public class Canvas : Panel
 {
+    // 子项的尺寸/位置只影响画布自身摆放；画布显式尺寸由父级/绑定决定，内部失效不再上传整棵树。
+    internal override bool IsolatesDescendantLayout => true;
+
     /// <summary>The attached left offset; <see cref="double.NaN"/> leaves it unset.</summary>
     public static readonly DependencyProperty LeftProperty =
         DependencyProperty.RegisterAttached(
@@ -139,6 +142,39 @@ public class Canvas : Panel
                 desired.Width,
                 desired.Height));
         }
+    }
+
+    // 在 ArrangeOverride 之前预测子项的新摆放矩形：Canvas.Left/Top 改值时用于在属性通知里就记下新脏区。
+    internal bool TryGetChildBounds(VisualElement child, out RectangleF bounds)
+    {
+        bounds = RectangleF.Empty;
+        if (!ReferenceEquals(child.ParentElement, this) || child.Visibility == XamlVisibility.Collapsed)
+        {
+            return false;
+        }
+
+        var padding = Padding;
+        var width = Math.Max(0f, Bounds.Width - padding.Horizontal);
+        var height = Math.Max(0f, Bounds.Height - padding.Vertical);
+        var placement = PlacementOf(child);
+        var desired = child.DesiredSize;
+        var x = !double.IsNaN(placement.Left)
+            ? placement.Left
+            : !double.IsNaN(placement.Right)
+                ? width - placement.Right - desired.Width
+                : 0d;
+        var y = !double.IsNaN(placement.Top)
+            ? placement.Top
+            : !double.IsNaN(placement.Bottom)
+                ? height - placement.Bottom - desired.Height
+                : 0d;
+        var margin = child.Margin;
+        bounds = new RectangleF(
+            padding.Left + (float)x + margin.Left,
+            padding.Top + (float)y + margin.Top,
+            Math.Max(0f, desired.Width - (float)Math.Ceiling(margin.Horizontal)),
+            Math.Max(0f, desired.Height - (float)Math.Ceiling(margin.Vertical)));
+        return true;
     }
 
     private static (double Left, double Top, double Right, double Bottom) PlacementOf(VisualElement element)

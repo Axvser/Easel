@@ -15,12 +15,6 @@ internal static class NativeBrushPool
     internal static SolidBrush Get(Color color, out bool owns)
     {
         owns = false;
-        if (color.A == 0)
-        {
-            owns = true;
-            return new SolidBrush(Color.Transparent);
-        }
-
         var map = cache;
         if (map is null)
         {

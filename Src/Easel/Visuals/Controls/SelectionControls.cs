@@ -92,10 +92,9 @@ public abstract class ToggleButtonBase : ButtonBase
     /// <param name="radius">The corner radius.</param>
     protected void DrawFocusRing(Graphics graphics, RectangleF bounds, float radius)
     {
-        using var path = XamlDrawing.RoundedRectangle(bounds, radius);
+        using var path = XamlDrawing.RentRoundedRectangle(bounds, radius);
         var theme = Theme.Current;
-        using var pen = new Pen(theme.FocusRing, theme.FocusThickness);
-        graphics.DrawPath(pen, path);
+        XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, path.Path);
     }
 
     /// <inheritdoc />
@@ -260,9 +259,9 @@ public class ToggleButton : ToggleButtonBase
             : IsChecked
                 ? theme.AccentForeground
                 : theme.MutedForeground;
-        using var knobBrush = new SolidBrush(knobColor);
-        graphics.FillEllipse(
-            knobBrush,
+        XamlDrawing.FillEllipse(
+            graphics,
+            knobColor,
             knobCenter.X - knobRadius,
             knobCenter.Y - knobRadius,
             knobRadius * 2f,
@@ -339,36 +338,35 @@ public class CheckBox : ToggleButtonBase
             : IsChecked == true
                 ? theme.AccentForeground
                 : theme.Foreground;
+        var markWidth = Math.Max(1.6f, size * 0.12f);
         if (IsChecked == true)
         {
-            using var pen = new Pen(markColor, Math.Max(1.6f, size * 0.12f))
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-                LineJoin = LineJoin.Round,
-            };
-            graphics.DrawLines(
-                pen,
+            XamlDrawing.DrawLines(
+                graphics,
+                markColor,
+                markWidth,
                 new[]
                 {
                     new PointF(box.Left + (size * 0.24f), box.Top + (size * 0.52f)),
                     new PointF(box.Left + (size * 0.43f), box.Top + (size * 0.72f)),
                     new PointF(box.Left + (size * 0.77f), box.Top + (size * 0.31f)),
-                });
+                },
+                LineJoin.Round,
+                LineCap.Round,
+                LineCap.Round);
         }
         else if (IsChecked is null)
         {
-            using var pen = new Pen(markColor, Math.Max(1.6f, size * 0.12f))
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-            };
-            graphics.DrawLine(
-                pen,
+            XamlDrawing.DrawLine(
+                graphics,
+                markColor,
+                markWidth,
                 box.Left + (size * 0.25f),
                 box.Top + (size * 0.5f),
                 box.Left + (size * 0.75f),
-                box.Top + (size * 0.5f));
+                box.Top + (size * 0.5f),
+                LineCap.Round,
+                LineCap.Round);
         }
     }
 
@@ -449,22 +447,15 @@ public class RadioButton : ToggleButtonBase
                 : IsHovered || IsFocused
                     ? theme.FocusRing
                     : theme.ControlBorder;
-        using (var fill = new SolidBrush(background.A > 0 ? background : Color.Transparent))
-        {
-            graphics.FillEllipse(fill, circle);
-        }
-
-        using (var pen = new Pen(border, IsChecked == true ? 2f : 1.4f))
-        {
-            graphics.DrawEllipse(pen, circle);
-        }
+        XamlDrawing.FillEllipse(graphics, background.A > 0 ? background : Color.Transparent, circle);
+        XamlDrawing.DrawEllipse(graphics, border, IsChecked == true ? 2f : 1.4f, circle.X, circle.Y, circle.Width, circle.Height);
 
         if (IsChecked == true)
         {
             var dotRadius = Math.Max(2f, (size / 2f) - 4f);
-            using var dot = new SolidBrush(IsEnabled ? theme.Accent : theme.DisabledForeground);
-            graphics.FillEllipse(
-                dot,
+            XamlDrawing.FillEllipse(
+                graphics,
+                IsEnabled ? theme.Accent : theme.DisabledForeground,
                 circle.X + (size / 2f) - dotRadius,
                 circle.Y + (size / 2f) - dotRadius,
                 dotRadius * 2f,

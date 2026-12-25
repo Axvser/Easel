@@ -234,7 +234,6 @@ public class TreeViewItem : TemplatedControl
         var centerY = headerHeight / 2f;
         if (Items.Count > 0)
         {
-            using var brush = new SolidBrush(theme.MutedForeground);
             var points = IsExpanded
                 ? new[]
                 {
@@ -248,7 +247,7 @@ public class TreeViewItem : TemplatedControl
                     new PointF(expanderX + 4f, centerY),
                     new PointF(expanderX, centerY + 4f),
                 };
-            graphics.FillPolygon(brush, points);
+            XamlDrawing.FillPolygon(graphics, theme.MutedForeground, points);
         }
 
         if (string.IsNullOrEmpty(Header))
@@ -696,21 +695,20 @@ public class TreeView : TemplatedControl
             var band = new RectangleF(0f, row.Bounds.Y, Bounds.Width, row.Bounds.Height);
             if (ReferenceEquals(row, SelectedItem))
             {
-                using var selected = new SolidBrush(theme.Selection);
-                graphics.FillRectangle(selected, band);
+                XamlDrawing.FillRectangle(graphics, theme.Selection, band);
             }
             else if (ReferenceEquals(row, _hover))
             {
-                using var hover = new SolidBrush(theme.SurfaceAlt);
-                graphics.FillRectangle(hover, band);
+                XamlDrawing.FillRectangle(graphics, theme.SurfaceAlt, band);
             }
         }
 
         if (IsFocusVisible && SelectedItem is { } selectedRow)
         {
-            using var focus = new Pen(theme.FocusRing, theme.FocusThicknessThin);
-            graphics.DrawRectangle(
-                focus,
+            XamlDrawing.DrawRectangle(
+                graphics,
+                theme.FocusRing,
+                theme.FocusThicknessThin,
                 0.5f,
                 selectedRow.Bounds.Y + 0.5f,
                 Math.Max(0f, Bounds.Width - 1f),

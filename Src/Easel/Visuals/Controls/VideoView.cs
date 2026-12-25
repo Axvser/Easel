@@ -380,10 +380,7 @@ public sealed class VideoView : TemplatedControl
     {
         var width = Bounds.Width;
         var height = Bounds.Height;
-        using (var black = new SolidBrush(Color.Black))
-        {
-            graphics.FillRectangle(black, 0, 0, width, height);
-        }
+        Easel.Controls.XamlDrawing.FillRectangle(graphics, Color.Black, 0, 0, width, height);
 
         lock (_frameGate)
         {

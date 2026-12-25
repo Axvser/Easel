@@ -17,6 +17,8 @@ internal sealed class AnimationProperty
 
     internal object? Read() => _property.GetValue(_target);
 
+    internal bool NeedsMarshal() => AnimationHost.NeedsMarshal(_target);
+
     internal bool TryMarshal(Action action) => AnimationHost.TryMarshal(_target, action);
 
     internal void SetAnimation(object? value) => _property.SetValue(_target, value, BindingPriority.Animation);

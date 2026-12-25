@@ -508,23 +508,20 @@ public class NativeElement : VisualElement
         if (bounds.Width > 0f && bounds.Height > 0f)
         {
             // 活体 HWND 只能被窗口区域切角（二值、原生边框会被切断）；快照模式可以按圆角路径裁位图并补画视觉边框。
-            using var path = CornerRadius > 0f
-                ? Easel.Controls.XamlDrawing.RoundedRectangle(bounds, CornerRadius)
-                : null;
+            var hasClip = CornerRadius > 0f;
             var state = graphics.Save();
             try
             {
-                if (path is not null)
+                if (hasClip)
                 {
-                    graphics.SetClip(path, CombineMode.Intersect);
+                    // SetClip 会复制路径；边框接下来还要同时租两条路径，先把裁剪路径还掉。
+                    using var path = Easel.Controls.XamlDrawing.RentRoundedRectangle(bounds, CornerRadius);
+                    graphics.SetClip(path.Path, CombineMode.Intersect);
                 }
 
                 // 先铺一层与“岛背后”相同的底色：位图边缘落在半个物理像素上时，
                 // GDI+ 的抗锯齿会与这层混合，而不是与邻接的另一种颜色形成一条缝。
-                using (var backdrop = new SolidBrush(ResolveCompositionBackground()))
-                {
-                    graphics.FillRectangle(backdrop, bounds);
-                }
+                Easel.Controls.XamlDrawing.FillRectangle(graphics, ResolveCompositionBackground(), bounds);
 
                 graphics.DrawImage(_snapshot, bounds);
                 PaintSnapshotBorder(graphics, bounds);
@@ -641,7 +638,7 @@ public class NativeElement : VisualElement
             return;
         }
 
-        using var ring = Easel.Controls.XamlDrawing.RoundedRectangle(bounds, CornerRadius);
+        using var ring = Easel.Controls.XamlDrawing.RentRoundedRectangle(bounds, CornerRadius);
         var inner = new RectangleF(
             bounds.X + left,
             bounds.Y + top,
@@ -649,17 +646,17 @@ public class NativeElement : VisualElement
             bounds.Height - top - bottom);
         if (inner.Width <= 0f || inner.Height <= 0f)
         {
-            BorderBrush.FillPath(graphics, ring);
+            BorderBrush.FillPath(graphics, ring.Path);
             return;
         }
 
         var inset = Math.Max(Math.Max(left, right), Math.Max(top, bottom));
-        using var innerPath = Easel.Controls.XamlDrawing.RoundedRectangle(
+        using var innerPath = Easel.Controls.XamlDrawing.RentRoundedRectangle(
             inner,
             Math.Max(0f, CornerRadius - inset));
-        ring.FillMode = FillMode.Alternate;
-        ring.AddPath(innerPath, connect: false);
-        BorderBrush.FillPath(graphics, ring);
+        ring.Path.FillMode = FillMode.Alternate;
+        ring.Path.AddPath(innerPath.Path, connect: false);
+        BorderBrush.FillPath(graphics, ring.Path);
     }
 
     private void CaptureSnapshot()

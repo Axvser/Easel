@@ -174,9 +174,34 @@ public class Viewbox : VisualElement
     private VisualElement? EffectiveChild
         => Child ?? (Children.Count > 0 ? Children[0] as VisualElement : null);
 
+    private Matrix? _matrixA;
+    private Matrix? _matrixB;
+    private Matrix? _attachedTransform;
+    private VisualElement? _attachedChild;
+    private bool _hasAppliedTransform;
+    private float _appliedScaleX;
+    private float _appliedScaleY;
+    private float _appliedOffsetX;
+    private float _appliedOffsetY;
+
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
-        => EffectiveChild?.Measure(availableSize) ?? Size.Empty;
+    {
+        if (EffectiveChild is not { } child)
+        {
+            return Size.Empty;
+        }
+
+        // 子项两轴都有显式尺寸时，测量结果与 Viewbox 可用尺寸无关；用固定可用尺寸让缩放/改尺寸复用子树测量缓存，
+        // 避免每次缩放都重测整张固定设计尺寸的卡片。
+        if (!double.IsNaN(child.Width) && child.Width >= 0d
+            && !double.IsNaN(child.Height) && child.Height >= 0d)
+        {
+            return child.Measure(Size.Empty);
+        }
+
+        return child.Measure(availableSize);
+    }
 
     /// <inheritdoc />
     protected override void ArrangeOverride(Size finalSize)
@@ -190,7 +215,7 @@ public class Viewbox : VisualElement
         if (desired.Width <= 0 || desired.Height <= 0)
         {
             child.Arrange(new RectangleF(0f, 0f, finalSize.Width, finalSize.Height));
-            child.Transform = new Matrix();
+            ApplyTransform(child, 1f, 1f, 0f, 0f);
             return;
         }
 
@@ -207,13 +232,77 @@ public class Viewbox : VisualElement
 
         if (scale <= 0f)
         {
-            child.Transform = new Matrix(scaleX, 0f, 0f, scaleY, 0f, 0f);
+            ApplyTransform(child, scaleX, scaleY, 0f, 0f);
             return;
         }
 
         var offsetX = (finalSize.Width - (desired.Width * scale)) / 2f;
         var offsetY = (finalSize.Height - (desired.Height * scale)) / 2f;
-        child.Transform = new Matrix(scale, 0f, 0f, scale, offsetX, offsetY);
+        ApplyTransform(child, scale, scale, offsetX, offsetY);
+    }
+
+    // 复用两个矩阵并交替挂到子项上：SetValue 按引用判等，交替才能让每次几何变化都走完整的属性失效链。
+    private void ApplyTransform(VisualElement child, float scaleX, float scaleY, float offsetX, float offsetY)
+    {
+        if (_attachedChild is { } previous
+            && !ReferenceEquals(previous, child)
+            && ReferenceEquals(previous.GetValue(TransformProperty), _attachedTransform))
+        {
+            previous.ClearValue(TransformProperty);
+        }
+
+        var current = child.GetValue(TransformProperty);
+        if (_hasAppliedTransform
+            && ReferenceEquals(_attachedChild, child)
+            && ReferenceEquals(current, _attachedTransform)
+            && _appliedScaleX == scaleX
+            && _appliedScaleY == scaleY
+            && _appliedOffsetX == offsetX
+            && _appliedOffsetY == offsetY)
+        {
+            return;
+        }
+
+        var first = _matrixA ??= new Matrix();
+        var second = _matrixB ??= new Matrix();
+        var target = !ReferenceEquals(current, first) ? first : second;
+        target.Reset();
+        target.Scale(scaleX, scaleY, MatrixOrder.Append);
+        if (offsetX != 0f || offsetY != 0f)
+        {
+            target.Translate(offsetX, offsetY, MatrixOrder.Append);
+        }
+
+        child.Transform = target;
+        _attachedChild = child;
+        _attachedTransform = target;
+        _appliedScaleX = scaleX;
+        _appliedScaleY = scaleY;
+        _appliedOffsetX = offsetX;
+        _appliedOffsetY = offsetY;
+        _hasAppliedTransform = true;
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (_attachedChild is { } child
+                && ReferenceEquals(child.GetValue(TransformProperty), _attachedTransform))
+            {
+                child.ClearValue(TransformProperty);
+            }
+
+            _matrixA?.Dispose();
+            _matrixB?.Dispose();
+            _matrixA = null;
+            _matrixB = null;
+            _attachedTransform = null;
+            _attachedChild = null;
+        }
+
+        base.Dispose(disposing);
     }
 
     /// <inheritdoc />
@@ -567,8 +656,7 @@ public class GridSplitter : VisualElement
             return;
         }
 
-        using var brush = new SolidBrush(Theme.Current.SurfaceAlt);
-        graphics.FillRectangle(brush, 0, 0, Bounds.Width, Bounds.Height);
+        Easel.Controls.XamlDrawing.FillRectangle(graphics, Theme.Current.SurfaceAlt, 0, 0, Bounds.Width, Bounds.Height);
     }
 
     /// <inheritdoc />

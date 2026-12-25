@@ -158,11 +158,10 @@ public class Button : ButtonBase
 
         if (IsFocusVisible)
         {
-            using var focusPath = XamlDrawing.RoundedRectangle(
+            using var focusPath = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(1.5f, 1.5f, Math.Max(0f, bounds.Width - 3f), Math.Max(0f, bounds.Height - 3f)),
                 Math.Max(0f, (CornerRadius > 0 ? CornerRadius : theme.CornerRadius) - 1f));
-            using var focusPen = new Pen(theme.FocusRing, theme.FocusThickness);
-            graphics.DrawPath(focusPen, focusPath);
+            XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, focusPath.Path);
         }
 
         if (string.IsNullOrEmpty(Text))
@@ -484,6 +483,43 @@ public class TextBox : TemplatedControl
     private bool _layoutDirty = true;
     private TextBoxContentHost? _contentHost;
     private string? _templateDiagnostic;
+    private XamlBrush? _fallbackForegroundBrush;
+    private Color _fallbackForegroundColor;
+    private XamlBrush? _fallbackSelectionBrush;
+    private Color _fallbackSelectionColor;
+
+    // 主题/状态色稳定时复用回退笔刷；只在颜色真的变化时建一个托管包装，避免每帧分配。
+    private XamlBrush ForegroundBrushOrFallback(Color color)
+    {
+        if (GetValue(ForegroundProperty) is XamlBrush brush)
+        {
+            return brush;
+        }
+
+        if (_fallbackForegroundBrush is null || _fallbackForegroundColor != color)
+        {
+            _fallbackForegroundBrush = new SolidColorBrush(color);
+            _fallbackForegroundColor = color;
+        }
+
+        return _fallbackForegroundBrush;
+    }
+
+    private XamlBrush SelectionBrushOrFallback(Color color)
+    {
+        if (SelectionBrush is { } brush)
+        {
+            return brush;
+        }
+
+        if (_fallbackSelectionBrush is null || _fallbackSelectionColor != color)
+        {
+            _fallbackSelectionBrush = new SolidColorBrush(color);
+            _fallbackSelectionColor = color;
+        }
+
+        return _fallbackSelectionBrush;
+    }
 
     /// <summary>Creates a focusable text field with theme metrics and its native editor island.</summary>
     public TextBox()
@@ -820,7 +856,7 @@ public class TextBox : TemplatedControl
         var foreground = Foreground.IsEmpty
             ? (IsEnabled ? theme.Foreground : theme.DisabledForeground)
             : Foreground;
-        var textBrush = GetValue(ForegroundProperty) as XamlBrush ?? new SolidColorBrush(foreground);
+        var textBrush = ForegroundBrushOrFallback(foreground);
         var offset = AcceptsReturn ? 0f : _horizontalOffset;
         // 单行字段在内容矩形里垂直居中；多行按顶部对齐，和文本编辑器一致。
         var textTop = content.Top + (MultiLine ? 0f : Math.Max(0f, (content.Height - _lineHeight) / 2f));
@@ -834,7 +870,7 @@ public class TextBox : TemplatedControl
             var selectionLength = IsFocused ? SelectionLength : 0;
             if (selectionLength > 0)
             {
-                DrawSelection(graphics, content, offset, textTop, SelectionBrush ?? new SolidColorBrush(theme.Selection));
+                DrawSelection(graphics, content, offset, textTop, SelectionBrushOrFallback(theme.Selection));
             }
 
             if (string.IsNullOrEmpty(Text))
@@ -1517,8 +1553,7 @@ public class TextBox : TemplatedControl
 
     private void DrawCaret(Graphics graphics, Rectangle content, float offset, float textTop)
     {
-        var brush = CaretBrush ?? new SolidColorBrush(Theme.Current.Caret);
-        var color = brush.ApproximateColor;
+        var color = CaretBrush?.ApproximateColor ?? Theme.Current.Caret;
         if (color.A == 0)
         {
             return;
@@ -1542,17 +1577,14 @@ public class TextBox : TemplatedControl
             var alpha = (int)Math.Round(color.A * CaretBlockOpacity);
             if (alpha > 0)
             {
-                using var block = new SolidBrush(Color.FromArgb(alpha, color));
-                graphics.FillRectangle(block, rect);
+                XamlDrawing.FillRectangle(graphics, Color.FromArgb(alpha, color), rect);
             }
 
-            using var outline = new Pen(color, 1f);
-            graphics.DrawRectangle(outline, rect.X, rect.Y, rect.Width, rect.Height);
+            XamlDrawing.DrawRectangle(graphics, color, 1f, rect.X, rect.Y, rect.Width, rect.Height);
             return;
         }
 
-        using var pen = new Pen(color, thickness);
-        graphics.DrawLine(pen, caretX + (thickness / 2f), top, caretX + (thickness / 2f), top + height);
+        XamlDrawing.DrawLine(graphics, color, thickness, caretX + (thickness / 2f), top, caretX + (thickness / 2f), top + height);
     }
 
     private int HitTestIndex(PointF local, Rectangle content)

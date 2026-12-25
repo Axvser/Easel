@@ -106,23 +106,29 @@ internal static class AnimationScheduler
     internal static void Write(AnimationRun run, object? value)
     {
         var state = GetState(run.Target);
-        void Core()
+        // UI 线程上的帧写不建闭包；只有确实要编组时才有一次捕获。
+        if (!run.Binding.NeedsMarshal())
         {
-            lock (state.Gate)
-            {
-                if (state.Active.TryGetValue(run.Property, out var current) && ReferenceEquals(current, run))
-                {
-                    run.Binding.SetAnimation(value);
-                }
-            }
-        }
-
-        if (run.Binding.TryMarshal(Core))
-        {
+            WriteCore(run, value, state);
             return;
         }
 
-        Core();
+        Action core = () => WriteCore(run, value, state);
+        if (!run.Binding.TryMarshal(core))
+        {
+            WriteCore(run, value, state);
+        }
+    }
+
+    private static void WriteCore(AnimationRun run, object? value, TargetState state)
+    {
+        lock (state.Gate)
+        {
+            if (state.Active.TryGetValue(run.Property, out var current) && ReferenceEquals(current, run))
+            {
+                run.Binding.SetAnimation(value);
+            }
+        }
     }
 
     internal static void Complete(AnimationRun run)
@@ -144,30 +150,35 @@ internal static class AnimationScheduler
     {
         var state = GetState(run.Target);
         var value = run.LastWritten;
-        void Core()
+        if (!run.Binding.NeedsMarshal())
         {
-            lock (state.Gate)
-            {
-                if (!state.Active.ContainsKey(run.Property))
-                {
-                    if (run.HoldOnComplete)
-                    {
-                        run.Binding.Hold(value);
-                    }
-                    else
-                    {
-                        run.Binding.Release();
-                    }
-                }
-            }
-        }
-
-        if (run.Binding.TryMarshal(Core))
-        {
+            HoldCore(run, value, state);
             return;
         }
 
-        Core();
+        Action core = () => HoldCore(run, value, state);
+        if (!run.Binding.TryMarshal(core))
+        {
+            HoldCore(run, value, state);
+        }
+    }
+
+    private static void HoldCore(AnimationRun run, object? value, TargetState state)
+    {
+        lock (state.Gate)
+        {
+            if (!state.Active.ContainsKey(run.Property))
+            {
+                if (run.HoldOnComplete)
+                {
+                    run.Binding.Hold(value);
+                }
+                else
+                {
+                    run.Binding.Release();
+                }
+            }
+        }
     }
 
     // 启动失败时只摘登记、不落值：这一趟从未真正开始，调用方会收到异常。

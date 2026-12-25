@@ -32,6 +32,8 @@ public class Window : VisualForm
     private int _widthBeforeDips;
     private int _heightBeforeDips;
     private bool _dipsApplied;
+    private bool _widthSetInCode;
+    private bool _heightSetInCode;
 
     /// <summary>The authored window width in device-independent pixels, or <see cref="System.Double.NaN"/> when unset.</summary>
     /// <remarks>
@@ -63,6 +65,7 @@ public class Window : VisualForm
             else
             {
                 _widthBeforeDips = Width;
+                _widthSetInCode = false;
             }
         }
     }
@@ -93,6 +96,7 @@ public class Window : VisualForm
             else
             {
                 _heightBeforeDips = Height;
+                _heightSetInCode = false;
             }
         }
     }
@@ -126,12 +130,26 @@ public class Window : VisualForm
         _dipsApplied = true;
 
         // 只接管 XAML 设置后没有被 code-behind 改过的物理尺寸；显式 Width/Height 仍按物理像素生效。
-        var applyWidth = !double.IsNaN(_widthDips) && Width == _widthBeforeDips;
-        var applyHeight = !double.IsNaN(_heightDips) && Height == _heightBeforeDips;
+        // 预先最大化/最小化的窗体在句柄创建时 Width/Height 已经是屏幕尺寸，不能拿它和 XAML 前的默认值比较。
+        var applyWidth = !double.IsNaN(_widthDips) && !_widthSetInCode;
+        var applyHeight = !double.IsNaN(_heightDips) && !_heightSetInCode;
         if (applyWidth || applyHeight)
         {
             ApplyDipsSize(applyWidth, applyHeight);
         }
+    }
+
+    /// <inheritdoc />
+    protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+    {
+        // 句柄创建前的显式 Size/Bounds 写入要让物理像素优先于 XAML 的 DIP 尺寸；WindowState 切换不算。
+        if (!IsHandleCreated)
+        {
+            if ((specified & BoundsSpecified.Width) != 0) _widthSetInCode = true;
+            if ((specified & BoundsSpecified.Height) != 0) _heightSetInCode = true;
+        }
+
+        base.SetBoundsCore(x, y, width, height, specified);
     }
 
     private void ApplyDipsSize(bool width, bool height)
@@ -141,7 +159,18 @@ public class Window : VisualForm
         var newHeight = height ? Math.Max(1, (int)Math.Round(_heightDips * scale)) : Height;
         if (newWidth != Width || newHeight != Height)
         {
-            Size = new Size(newWidth, newHeight);
+            // 最大化/最小化时 Size 写的是还原尺寸；先回到 Normal 再写尺寸，并把原状态还回去。
+            var state = WindowState;
+            if (state != FormWindowState.Normal)
+            {
+                WindowState = FormWindowState.Normal;
+                Size = new Size(newWidth, newHeight);
+                WindowState = state;
+            }
+            else
+            {
+                Size = new Size(newWidth, newHeight);
+            }
         }
     }
 

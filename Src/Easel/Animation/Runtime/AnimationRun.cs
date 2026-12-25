@@ -22,7 +22,11 @@ internal sealed class AnimationRun
     private readonly bool _holdOnComplete;
 
     private Segment[] _segments = [];
-    private System.Threading.Timer? _timer;
+    private AnimationTimerWait? _timerWait;
+    private Action? _tickAction;
+    private Action? _pumpAction;
+    private long _intervalTicks;
+    private long _nextTick;
     private bool _ended;
     private int _segmentIndex;
     private int _iteration;
@@ -51,6 +55,8 @@ internal sealed class AnimationRun
         _frames = frames;
         _startFrom = from;
         _holdOnComplete = holdOnComplete;
+        _tickAction = Tick;
+        _pumpAction = TickCore;
     }
 
     internal VisualElement Target => _target;
@@ -92,10 +98,11 @@ internal sealed class AnimationRun
             try
             {
                 // 在调用线程上先落一帧，动画层立即生效；零时长的段也在这里一次走完。
-                Pump(Stopwatch.GetTimestamp());
+                var now = Stopwatch.GetTimestamp();
+                Pump(now);
                 if (!_ended)
                 {
-                    Arm();
+                    Arm(now);
                 }
             }
             catch
@@ -119,8 +126,9 @@ internal sealed class AnimationRun
             }
 
             _ended = true;
-            _timer?.Dispose();
-            _timer = null;
+            // 取消堆条目并清掉续体：排队中的工作项只持有等待对象，不再钉住这一趟动画与目标。
+            _timerWait?.Dispose();
+            _timerWait = null;
             return true;
         }
     }
@@ -156,14 +164,38 @@ internal sealed class AnimationRun
         _passStart = now;
     }
 
-    private void Arm()
+    // 逐帧装表而不是周期定时器：绝对截止点锚定帧栅格，高分辨率等待由共享调度器提供。
+    private void Arm(long now)
     {
         var fps = _effect.FPS > 0 ? _effect.FPS : 60;
-        var interval = Math.Max(1, (int)Math.Round(1000d / fps));
-        _timer = new System.Threading.Timer(_ => Tick(), null, interval, interval);
+        var intervalTicks = Math.Max(1L, (long)Math.Round(1000d / Math.Max(1, fps) * Stopwatch.Frequency / 1000d));
+        if (_intervalTicks == 0 || intervalTicks != _intervalTicks)
+        {
+            _intervalTicks = intervalTicks;
+            _nextTick = now + intervalTicks;
+        }
+        else
+        {
+            _nextTick += intervalTicks;
+            // 落后超过一整帧时从当前时刻重新起步，不补发一串连帧。
+            if (_nextTick <= now) _nextTick = now + intervalTicks;
+        }
+
+        (_timerWait ??= new AnimationTimerWait()).Schedule(_tickAction!, _nextTick);
     }
 
+    // 到点先看目标需不需要编组：要编组就把整帧投回 UI 线程，一次投递取代逐属性的 BeginInvoke。
     private void Tick()
+    {
+        if (_binding.NeedsMarshal() && _binding.TryMarshal(_pumpAction!))
+        {
+            return;
+        }
+
+        TickCore();
+    }
+
+    private void TickCore()
     {
         lock (_gate)
         {
@@ -188,6 +220,13 @@ internal sealed class AnimationRun
                     TryEnd();
                     AnimationScheduler.Abandon(this);
                 }
+
+                return;
+            }
+
+            if (!_ended)
+            {
+                Arm(Stopwatch.GetTimestamp());
             }
         }
     }

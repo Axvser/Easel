@@ -35,7 +35,9 @@ public sealed class GeometryDrawing : Drawing
             return;
         }
 
-        using var path = geometry.ToPath(bounds);
+        using var lease = Controls.XamlDrawing.RentPath();
+        var path = lease.Path;
+        geometry.AppendPath(path, bounds);
         if (path.PointCount == 0)
         {
             return;

@@ -195,7 +195,8 @@ public class VirtualizingUniformGrid : VirtualizingPanel
             lastColumnExclusive = Math.Min(columns, lastVisibleColumnExclusive + overscanColumns);
         }
 
-        var items = new List<VirtualizationItemLayout>();
+        var items = LayoutItems;
+        items.Clear();
         for (var row = firstRow; row < lastRowExclusive; row++)
         {
             for (var column = firstColumn; column < lastColumnExclusive; column++)

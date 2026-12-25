@@ -1,5 +1,7 @@
 using System.Windows.Forms;
+using Easel.Visuals;
 using Easel.Test.Fixtures;
+using Easel.Test.Infrastructure;
 
 namespace Easel.Test;
 
@@ -31,6 +33,31 @@ public sealed class XamlWindowTests
 
         Assert.AreEqual(630, window.Width);
         Assert.AreEqual(390, window.Height);
+    }
+
+    [TestMethod]
+    public void MaximizedWindow_KeepsTheDipsSizeAsItsRestoreSize()
+    {
+        using var window = new WindowView();
+        window.Surface.DpiScaleOverride = 1.5f;
+        window.WindowState = FormWindowState.Maximized;
+        try
+        {
+            window.Show();
+            XamlTestSurface.PumpUntil(() => window.IsHandleCreated && window.WindowState == FormWindowState.Maximized);
+            XamlTestSurface.Pump(80);
+
+            window.WindowState = FormWindowState.Normal;
+            XamlTestSurface.PumpUntil(() => window.WindowState == FormWindowState.Normal);
+            XamlTestSurface.Pump(80);
+
+            Assert.AreEqual(630, window.Width, "restoring a maximized window must land on the authored DIP width");
+            Assert.AreEqual(390, window.Height, "restoring a maximized window must land on the authored DIP height");
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [TestMethod]

@@ -430,7 +430,9 @@ internal sealed class TemplateBindingExpression : IVisualBindingExpression
 
     private void OnSourcePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!_disposed)
+        if (!_disposed
+            && (string.IsNullOrEmpty(e.PropertyName)
+                || string.Equals(e.PropertyName, _path, StringComparison.Ordinal)))
         {
             Apply();
         }
@@ -884,7 +886,13 @@ internal sealed class VisualBindingExpression : IVisualBindingExpression
         }
     }
 
-    private void OnSourcePropertyChanged(object? sender, PropertyChangedEventArgs e) => UpdateTarget();
+    private void OnSourcePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_disposed && _path.NotifiesOn(e.PropertyName))
+        {
+            UpdateTarget();
+        }
+    }
 
     private void OnTargetLostFocus(object? sender, EventArgs e)
     {

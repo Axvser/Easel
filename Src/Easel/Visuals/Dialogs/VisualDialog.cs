@@ -65,6 +65,8 @@ public class VisualDialog : TemplatedControl
     private bool _closed;
     private bool _disposed;
     private DialogResult _result;
+    private Matrix? _identityTransform;
+    private Matrix? _offsetTransform;
 
     /// <summary>Creates a dialog with default options.</summary>
     public VisualDialog()
@@ -191,7 +193,7 @@ public class VisualDialog : TemplatedControl
         VisualTransition.Stop(_card);
         _scrim.Opacity = 1d;
         _card.Opacity = 1d;
-        _card.Transform = new Matrix();
+        _card.Transform = IdentityTransform;
 
         if (host is not null)
         {
@@ -454,6 +456,17 @@ public class VisualDialog : TemplatedControl
 
             VisualTransition.Stop(_scrim);
             VisualTransition.Stop(_card);
+            var cardTransform = _card.GetValue(VisualElement.TransformProperty);
+            if ((_identityTransform is not null && ReferenceEquals(cardTransform, _identityTransform))
+                || (_offsetTransform is not null && ReferenceEquals(cardTransform, _offsetTransform)))
+            {
+                _card.ClearValue(VisualElement.TransformProperty);
+            }
+
+            _identityTransform?.Dispose();
+            _identityTransform = null;
+            _offsetTransform?.Dispose();
+            _offsetTransform = null;
         }
 
         base.Dispose(disposing);
@@ -496,15 +509,13 @@ public class VisualDialog : TemplatedControl
         {
             _scrim.Opacity = 1d;
             _card.Opacity = 1d;
-            _card.Transform = new Matrix();
+            _card.Transform = IdentityTransform;
             return;
         }
 
         _scrim.Opacity = 0d;
         _card.Opacity = 0d;
-        var offset = new Matrix();
-        offset.Translate(0f, 10f);
-        _card.Transform = offset;
+        _card.Transform = OffsetTransform;
 
         var spec = new AnimationSpec
         {
@@ -513,7 +524,18 @@ public class VisualDialog : TemplatedControl
         };
         VisualTransition.Animate(_scrim, VisualElement.OpacityProperty, 1d, spec);
         VisualTransition.Animate(_card, VisualElement.OpacityProperty, 1d, spec);
-        VisualTransition.Animate(_card, VisualElement.TransformProperty, new Matrix(), spec);
+        VisualTransition.Animate(_card, VisualElement.TransformProperty, IdentityTransform, spec);
+    }
+
+    private Matrix IdentityTransform => _identityTransform ??= new Matrix();
+
+    private Matrix OffsetTransform => _offsetTransform ??= CreateOffsetTransform();
+
+    private static Matrix CreateOffsetTransform()
+    {
+        var matrix = new Matrix();
+        matrix.Translate(0f, 10f);
+        return matrix;
     }
 
     private void RestoreFocus(VisualHost host)

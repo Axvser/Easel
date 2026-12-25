@@ -15,6 +15,7 @@ internal sealed class BindingPath
     private static readonly ConcurrentDictionary<(Type Type, string Name), PropertyDescriptor?> s_descriptors = new();
 
     private readonly string[] _segments;
+    private readonly bool _hasIndexer;
     private readonly CompiledBindingReader? _compiled;
     private BindingLeaf? _leaf;
     private object? _leafInstance;
@@ -27,9 +28,29 @@ internal sealed class BindingPath
         _segments = string.IsNullOrEmpty(Raw) || Raw == "."
             ? []
             : Raw.Split('.');
+        _hasIndexer = _segments.Any(static segment => segment.IndexOf('[') >= 0);
     }
 
     public string Raw { get; }
+
+    // 只有路径上出现过的属性名变化才可能改变绑定结果；空/索引器路径保持全量监听。
+    public bool NotifiesOn(string? propertyName)
+    {
+        if (_segments.Length == 0 || _hasIndexer || string.IsNullOrEmpty(propertyName))
+        {
+            return true;
+        }
+
+        foreach (var segment in _segments)
+        {
+            if (string.Equals(segment, propertyName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public bool IsEmpty => _segments.Length == 0;
 

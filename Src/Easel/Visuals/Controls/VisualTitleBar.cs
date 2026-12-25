@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using Easel.Visuals;
+using XamlDrawing = Easel.Controls.XamlDrawing;
 using XamlVisibility = Easel.Controls.Visibility;
 
 namespace Easel.Visuals.Controls;
@@ -337,14 +338,12 @@ public class VisualTitleBar : TemplatedControl
         // 自绘底色只在作者没有指定 Background 时铺；指定了就由基础绘制负责。
         if (Background is null)
         {
-            using var background = new SolidBrush(theme.WindowBackground);
-            graphics.FillRectangle(background, 0, 0, width, height);
+            XamlDrawing.FillRectangle(graphics, theme.WindowBackground, 0, 0, width, height);
         }
 
         if (BorderThickness.IsEmpty)
         {
-            using var border = new Pen(theme.ControlBorder);
-            graphics.DrawLine(border, 0, height - 1, width - 1, height - 1);
+            XamlDrawing.DrawLine(graphics, theme.ControlBorder, 1f, 0, height - 1, width - 1, height - 1);
         }
 
         var title = EffectiveTitle;
@@ -880,8 +879,7 @@ public class VisualTitleBar : TemplatedControl
                 var background = _kind == CaptionKind.Close
                     ? (IsPressed ? ClosePressed : CloseHover)
                     : (IsPressed ? theme.ControlPressed : theme.ControlHover);
-                using var brush = new SolidBrush(background);
-                graphics.FillRectangle(brush, 0, 0, width, height);
+                XamlDrawing.FillRectangle(graphics, background, 0, 0, width, height);
             }
 
             var closeActive = _kind == CaptionKind.Close && (IsPointerOver || IsPressed);
@@ -894,28 +892,50 @@ public class VisualTitleBar : TemplatedControl
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var cx = width / 2f;
             var cy = height / 2f;
-            using var pen = new Pen(color, 1f)
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-            };
 
             switch (_kind)
             {
                 case CaptionKind.Minimize:
-                    graphics.DrawLine(pen, cx - 5f, cy, cx + 5f, cy);
+                    XamlDrawing.DrawLine(graphics, color, 1f, cx - 5f, cy, cx + 5f, cy, LineCap.Round, LineCap.Round);
                     break;
                 case CaptionKind.Maximize when _owner.IsMaximized:
                     // 还原图标：两个错位方框。
-                    graphics.DrawRectangle(pen, cx - 5.5f, cy - 2f, 7f, 7f);
-                    graphics.DrawRectangle(pen, cx - 2f, cy - 5.5f, 7f, 7f);
+                    XamlDrawing.DrawRectangle(
+                        graphics,
+                        color,
+                        1f,
+                        cx - 5.5f,
+                        cy - 2f,
+                        7f,
+                        7f,
+                        LineCap.Round,
+                        LineCap.Round);
+                    XamlDrawing.DrawRectangle(
+                        graphics,
+                        color,
+                        1f,
+                        cx - 2f,
+                        cy - 5.5f,
+                        7f,
+                        7f,
+                        LineCap.Round,
+                        LineCap.Round);
                     break;
                 case CaptionKind.Maximize:
-                    graphics.DrawRectangle(pen, cx - 4.5f, cy - 4.5f, 9f, 9f);
+                    XamlDrawing.DrawRectangle(
+                        graphics,
+                        color,
+                        1f,
+                        cx - 4.5f,
+                        cy - 4.5f,
+                        9f,
+                        9f,
+                        LineCap.Round,
+                        LineCap.Round);
                     break;
                 default:
-                    graphics.DrawLine(pen, cx - 5f, cy - 5f, cx + 5f, cy + 5f);
-                    graphics.DrawLine(pen, cx + 5f, cy - 5f, cx - 5f, cy + 5f);
+                    XamlDrawing.DrawLine(graphics, color, 1f, cx - 5f, cy - 5f, cx + 5f, cy + 5f, LineCap.Round, LineCap.Round);
+                    XamlDrawing.DrawLine(graphics, color, 1f, cx + 5f, cy - 5f, cx - 5f, cy + 5f, LineCap.Round, LineCap.Round);
                     break;
             }
         }

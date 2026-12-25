@@ -121,21 +121,18 @@ public class CalendarItem : TemplatedControl
 
         _previous = new RectangleF(left + 4f, top + 5f, 24f, 24f);
         _next = new RectangleF(left + gridWidth - 28f, top + 5f, 24f, 24f);
-        using (var chevron = new SolidBrush(theme.MutedForeground))
+        XamlDrawing.FillPolygon(graphics, theme.MutedForeground, new[]
         {
-            graphics.FillPolygon(chevron, new[]
-            {
-                new PointF(_previous.Right - 8f, _previous.Top + 6f),
-                new PointF(_previous.Left + 6f, _previous.Top + 12f),
-                new PointF(_previous.Right - 8f, _previous.Bottom - 6f),
-            });
-            graphics.FillPolygon(chevron, new[]
-            {
-                new PointF(_next.Left + 8f, _next.Top + 6f),
-                new PointF(_next.Right - 6f, _next.Top + 12f),
-                new PointF(_next.Left + 8f, _next.Bottom - 6f),
-            });
-        }
+            new PointF(_previous.Right - 8f, _previous.Top + 6f),
+            new PointF(_previous.Left + 6f, _previous.Top + 12f),
+            new PointF(_previous.Right - 8f, _previous.Bottom - 6f),
+        });
+        XamlDrawing.FillPolygon(graphics, theme.MutedForeground, new[]
+        {
+            new PointF(_next.Left + 8f, _next.Top + 6f),
+            new PointF(_next.Right - 6f, _next.Top + 12f),
+            new PointF(_next.Left + 8f, _next.Bottom - 6f),
+        });
 
         var monthTitle = owner.DisplayMonth.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
         VisualText.Draw(this,
@@ -194,11 +191,10 @@ public class CalendarItem : TemplatedControl
             var hovered = !selected && _hoverDate is { } hover && hover.Date == date;
             if (hovered || selected)
             {
-                using var fill = new SolidBrush(selected ? theme.Accent : Color.FromArgb(36, theme.Accent));
-                using var path = XamlDrawing.RoundedRectangle(
+                using var path = XamlDrawing.RentRoundedRectangle(
                     new RectangleF(cell.X + 3f, cell.Y + 2f, cell.Width - 6f, cell.Height - 4f),
                     4f);
-                graphics.FillPath(fill, path);
+                XamlDrawing.FillPath(graphics, selected ? theme.Accent : Color.FromArgb(36, theme.Accent), path.Path);
             }
 
             VisualText.Draw(this,
@@ -583,11 +579,10 @@ public sealed class CalendarDayCell : VisualElement
         var foreground = owner.Foreground.IsEmpty ? theme.Foreground : owner.Foreground;
         if (hovered || selected)
         {
-            using var fill = new SolidBrush(selected ? theme.Accent : Color.FromArgb(36, theme.Accent));
-            using var path = XamlDrawing.RoundedRectangle(
+            using var path = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(3f, 2f, Math.Max(0f, Bounds.Width - 6f), Math.Max(0f, Bounds.Height - 4f)),
                 4f);
-            graphics.FillPath(fill, path);
+            XamlDrawing.FillPath(graphics, selected ? theme.Accent : Color.FromArgb(36, theme.Accent), path.Path);
         }
 
         VisualText.Draw(
@@ -734,21 +729,18 @@ public class Calendar : TemplatedControl
 
         var previous = new RectangleF(left + 4f, top + 5f, 24f, 24f);
         var next = new RectangleF(left + gridWidth - 28f, top + 5f, 24f, 24f);
-        using (var chevron = new SolidBrush(theme.MutedForeground))
+        XamlDrawing.FillPolygon(graphics, theme.MutedForeground, new[]
         {
-            graphics.FillPolygon(chevron, new[]
-            {
-                new PointF(previous.Right - 8f, previous.Top + 6f),
-                new PointF(previous.Left + 6f, previous.Top + 12f),
-                new PointF(previous.Right - 8f, previous.Bottom - 6f),
-            });
-            graphics.FillPolygon(chevron, new[]
-            {
-                new PointF(next.Left + 8f, next.Top + 6f),
-                new PointF(next.Right - 6f, next.Top + 12f),
-                new PointF(next.Left + 8f, next.Bottom - 6f),
-            });
-        }
+            new PointF(previous.Right - 8f, previous.Top + 6f),
+            new PointF(previous.Left + 6f, previous.Top + 12f),
+            new PointF(previous.Right - 8f, previous.Bottom - 6f),
+        });
+        XamlDrawing.FillPolygon(graphics, theme.MutedForeground, new[]
+        {
+            new PointF(next.Left + 8f, next.Top + 6f),
+            new PointF(next.Right - 6f, next.Top + 12f),
+            new PointF(next.Left + 8f, next.Bottom - 6f),
+        });
 
         var monthTitle = DisplayMonth.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
         VisualText.Draw(this,
@@ -805,11 +797,10 @@ public class Calendar : TemplatedControl
             var hovered = !selected && _hoverDate is { } hover && hover.Date == date;
             if (hovered || selected)
             {
-                using var fill = new SolidBrush(selected ? theme.Accent : Color.FromArgb(36, theme.Accent));
-                using var path = XamlDrawing.RoundedRectangle(
+                using var path = XamlDrawing.RentRoundedRectangle(
                     new RectangleF(cell.X + 3f, cell.Y + 2f, cell.Width - 6f, cell.Height - 4f),
                     4f);
-                graphics.FillPath(fill, path);
+                XamlDrawing.FillPath(graphics, selected ? theme.Accent : Color.FromArgb(36, theme.Accent), path.Path);
             }
 
             VisualText.Draw(this,
@@ -1223,21 +1214,17 @@ public class DatePicker : TemplatedControl
 
         if (IsFocusVisible)
         {
-            using var focusPath = XamlDrawing.RoundedRectangle(
+            using var focusPath = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(1.5f, 1.5f, Math.Max(0f, bounds.Width - 3f), Math.Max(0f, bounds.Height - 3f)),
                 Math.Max(0f, radius - 1f));
-            using var focusPen = new Pen(theme.FocusRing, theme.FocusThickness);
-            graphics.DrawPath(focusPen, focusPath);
+            XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, focusPath.Path);
         }
 
         var glyph = new RectangleF(bounds.Width - 24f, (bounds.Height - 14f) / 2f, 14f, 14f);
-        using (var pen = new Pen(theme.MutedForeground, 1.3f))
-        {
-            graphics.DrawRectangle(pen, glyph.X, glyph.Y, glyph.Width, glyph.Height);
-            graphics.DrawLine(pen, glyph.X, glyph.Y + 4f, glyph.Right, glyph.Y + 4f);
-            graphics.DrawLine(pen, glyph.X + 4.5f, glyph.Y, glyph.X + 4.5f, glyph.Bottom);
-            graphics.DrawLine(pen, glyph.Right - 4.5f, glyph.Y, glyph.Right - 4.5f, glyph.Bottom);
-        }
+        XamlDrawing.DrawRectangle(graphics, theme.MutedForeground, 1.3f, glyph.X, glyph.Y, glyph.Width, glyph.Height);
+        XamlDrawing.DrawLine(graphics, theme.MutedForeground, 1.3f, glyph.X, glyph.Y + 4f, glyph.Right, glyph.Y + 4f);
+        XamlDrawing.DrawLine(graphics, theme.MutedForeground, 1.3f, glyph.X + 4.5f, glyph.Y, glyph.X + 4.5f, glyph.Bottom);
+        XamlDrawing.DrawLine(graphics, theme.MutedForeground, 1.3f, glyph.Right - 4.5f, glyph.Y, glyph.Right - 4.5f, glyph.Bottom);
 
         var text = DisplayText;
         if (string.IsNullOrEmpty(text))

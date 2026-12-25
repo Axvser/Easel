@@ -208,8 +208,8 @@ public class ProgressBar : TemplatedControl
         var radius = Math.Max(1f, bounds.Height / 2f);
         if (TrackBrush is { } trackBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(bounds, radius);
-            trackBrush.FillPath(graphics, path);
+            using var path = XamlDrawing.RentRoundedRectangle(bounds, radius);
+            trackBrush.FillPath(graphics, path.Path);
         }
 
         var width = (float)(bounds.Width * Fraction);
@@ -218,10 +218,10 @@ public class ProgressBar : TemplatedControl
             return;
         }
 
-        using var fillPath = XamlDrawing.RoundedRectangle(
+        using var fillPath = XamlDrawing.RentRoundedRectangle(
             new RectangleF(0f, 0f, width, bounds.Height),
             radius);
-        fillBrush.FillPath(graphics, fillPath);
+        fillBrush.FillPath(graphics, fillPath.Path);
     }
 
     /// <inheritdoc />
@@ -580,31 +580,40 @@ public class Slider : TemplatedControl
         var track = new RectangleF(ThumbRadius, center - (TrackHeight / 2f), Math.Max(0f, Bounds.Width - (ThumbRadius * 2f)), TrackHeight);
         if (TrackBrush is { } trackBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(track, TrackHeight / 2f);
-            trackBrush.FillPath(graphics, path);
+            using var path = XamlDrawing.RentRoundedRectangle(track, TrackHeight / 2f);
+            trackBrush.FillPath(graphics, path.Path);
         }
 
         var thumbX = track.Left + (float)(track.Width * Fraction);
         var active = new RectangleF(track.Left, track.Top, Math.Max(0f, thumbX - track.Left), track.Height);
         if (active.Width > 0f && FillBrush is { } fillBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(active, TrackHeight / 2f);
-            fillBrush.FillPath(graphics, path);
+            using var path = XamlDrawing.RentRoundedRectangle(active, TrackHeight / 2f);
+            fillBrush.FillPath(graphics, path.Path);
         }
 
         var thumbColor = IsEnabled
             ? ThumbBrush?.ApproximateColor ?? theme.Accent
             : theme.DisabledForeground;
-        using (var thumb = new SolidBrush(thumbColor))
-        {
-            graphics.FillEllipse(thumb, thumbX - ThumbRadius, center - ThumbRadius, ThumbRadius * 2f, ThumbRadius * 2f);
-        }
+        XamlDrawing.FillEllipse(
+            graphics,
+            thumbColor,
+            thumbX - ThumbRadius,
+            center - ThumbRadius,
+            ThumbRadius * 2f,
+            ThumbRadius * 2f);
 
         if (IsFocusVisible)
         {
             var focusColor = FocusRingBrush?.ApproximateColor ?? theme.FocusRing;
-            using var pen = new Pen(focusColor, theme.FocusThicknessMedium);
-            graphics.DrawEllipse(pen, thumbX - ThumbRadius - 2f, center - ThumbRadius - 2f, (ThumbRadius * 2f) + 4f, (ThumbRadius * 2f) + 4f);
+            XamlDrawing.DrawEllipse(
+                graphics,
+                focusColor,
+                theme.FocusThicknessMedium,
+                thumbX - ThumbRadius - 2f,
+                center - ThumbRadius - 2f,
+                (ThumbRadius * 2f) + 4f,
+                (ThumbRadius * 2f) + 4f);
         }
     }
 
@@ -900,18 +909,18 @@ internal sealed class SliderChrome : VisualElement
         var radius = Slider.TrackHeight / 2f;
         if (TrackBrush is { } trackBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(track, radius);
-            trackBrush.FillPath(graphics, path);
+            using var path = XamlDrawing.RentRoundedRectangle(track, radius);
+            trackBrush.FillPath(graphics, path.Path);
         }
 
         var thumbX = track.Left + (track.Width * (float)Fraction);
         var fillWidth = Math.Max(0f, thumbX - track.Left);
         if (fillWidth > 0f && FillBrush is { } fillBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(
+            using var path = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(track.Left, track.Top, fillWidth, track.Height),
                 radius);
-            fillBrush.FillPath(graphics, path);
+            fillBrush.FillPath(graphics, path.Path);
         }
 
         if (ThumbBrush is { } thumbBrush)
@@ -928,9 +937,10 @@ internal sealed class SliderChrome : VisualElement
         if (ShowFocusRing && FocusRingBrush is { } ringBrush)
         {
             var ringRadius = Slider.ThumbRadius + 2f;
-            using var pen = new Pen(ringBrush, (float)FocusRingThickness);
-            graphics.DrawEllipse(
-                pen,
+            XamlDrawing.DrawEllipse(
+                graphics,
+                ringBrush.ApproximateColor,
+                (float)FocusRingThickness,
                 thumbX - ringRadius,
                 center - ringRadius,
                 ringRadius * 2f,
@@ -1018,15 +1028,15 @@ internal sealed class ProgressBarChrome : VisualElement
         var bounds = new RectangleF(0f, 0f, width, height);
         if (TrackBrush is { } trackBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(bounds, radius);
-            trackBrush.FillPath(graphics, path);
+            using var path = XamlDrawing.RentRoundedRectangle(bounds, radius);
+            trackBrush.FillPath(graphics, path.Path);
         }
 
         var fillWidth = Math.Max(0f, width * (float)Fraction);
         if (fillWidth > 0f && FillBrush is { } fillBrush)
         {
-            using var path = XamlDrawing.RoundedRectangle(new RectangleF(0f, 0f, fillWidth, height), radius);
-            fillBrush.FillPath(graphics, path);
+            using var path = XamlDrawing.RentRoundedRectangle(new RectangleF(0f, 0f, fillWidth, height), radius);
+            fillBrush.FillPath(graphics, path.Path);
         }
     }
 }

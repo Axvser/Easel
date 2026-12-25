@@ -336,11 +336,10 @@ public class ComboBox : TemplatedControl
 
         if (IsFocusVisible)
         {
-            using var focusPath = XamlDrawing.RoundedRectangle(
+            using var focusPath = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(1.5f, 1.5f, Math.Max(0f, bounds.Width - 3f), Math.Max(0f, bounds.Height - 3f)),
                 Math.Max(0f, radius - 1f));
-            using var focusPen = new Pen(theme.FocusRing, theme.FocusThickness);
-            graphics.DrawPath(focusPen, focusPath);
+            XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, focusPath.Path);
         }
 
         var chevronRight = bounds.Width - 12f;
@@ -348,23 +347,20 @@ public class ComboBox : TemplatedControl
         var foreground = !IsEnabled
             ? theme.DisabledForeground
             : Foreground.IsEmpty ? theme.Foreground : Foreground;
-        using (var chevron = new SolidBrush(foreground))
-        {
-            // 展开时箭头朝上，收起时朝下。
-            graphics.FillPolygon(chevron, IsDropDownOpen
-                ? new[]
-                {
-                    new PointF(chevronRight - 4f, chevronCenter + 3f),
-                    new PointF(chevronRight + 4f, chevronCenter + 3f),
-                    new PointF(chevronRight, chevronCenter - 2f),
-                }
-                : new[]
-                {
-                    new PointF(chevronRight - 4f, chevronCenter - 2f),
-                    new PointF(chevronRight + 4f, chevronCenter - 2f),
-                    new PointF(chevronRight, chevronCenter + 3f),
-                });
-        }
+        // 展开时箭头朝上，收起时朝下。
+        XamlDrawing.FillPolygon(graphics, foreground, IsDropDownOpen
+            ? new[]
+            {
+                new PointF(chevronRight - 4f, chevronCenter + 3f),
+                new PointF(chevronRight + 4f, chevronCenter + 3f),
+                new PointF(chevronRight, chevronCenter - 2f),
+            }
+            : new[]
+            {
+                new PointF(chevronRight - 4f, chevronCenter - 2f),
+                new PointF(chevronRight + 4f, chevronCenter - 2f),
+                new PointF(chevronRight, chevronCenter + 3f),
+            });
 
         var text = DisplayText;
         if (string.IsNullOrEmpty(text))
@@ -377,16 +373,31 @@ public class ComboBox : TemplatedControl
             (int)Math.Ceiling(Padding.Top),
             Math.Max(0, bounds.Width - (int)Math.Ceiling(Padding.Horizontal) - 18),
             Math.Max(0, bounds.Height - (int)Math.Ceiling(Padding.Vertical)));
-        var textBrush = GetValue(ForegroundProperty) as XamlBrush ?? new SolidColorBrush(foreground);
-        VisualText.Draw(this,
-            graphics,
-            text,
-            ResolveFont(DefaultFont),
-            textBrush,
-            content,
-            wrap: false,
-            StringAlignment.Near,
-            StringAlignment.Center);
+        var font = ResolveFont(DefaultFont);
+        if (GetValue(ForegroundProperty) is XamlBrush textBrush)
+        {
+            VisualText.Draw(this,
+                graphics,
+                text,
+                font,
+                textBrush,
+                content,
+                wrap: false,
+                StringAlignment.Near,
+                StringAlignment.Center);
+        }
+        else
+        {
+            VisualText.Draw(this,
+                graphics,
+                text,
+                font,
+                foreground,
+                content,
+                wrap: false,
+                StringAlignment.Near,
+                StringAlignment.Center);
+        }
     }
 
     /// <inheritdoc />

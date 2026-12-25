@@ -236,13 +236,15 @@ public class ItemsControl : TemplatedControl
         _realizesAllItems = true;
     }
 
-    /// <summary>Removes every realized item visual from its host.</summary>
+    /// <summary>Removes and disposes every realized item visual from its host.</summary>
     protected void ClearRealizedItems()
     {
         for (var index = _items.Count - 1; index >= 0; index--)
         {
-            // items 可能挂在 ItemsPresenter/ItemsPanel 里，而不是控件自身。
-            _items[index].ParentElement?.RemoveChild(_items[index]);
+            var item = _items[index];
+            // 行先释放再摘父级：先摘会为每行触发一轮资源/父链重解析，而释放会摘掉这些订阅。
+            item.Dispose();
+            item.Parent?.Children.Remove(item);
         }
 
         _items.Clear();

@@ -226,20 +226,17 @@ internal sealed class VisualDragGhost : VisualElement
             return;
         }
 
-        using (var shadow = XamlDrawing.RoundedRectangle(
+        using (var shadow = XamlDrawing.RentRoundedRectangle(
                    new RectangleF(bounds.X + 1f, bounds.Y + 3f, bounds.Width, bounds.Height),
                    7f))
-        using (var shadowBrush = new SolidBrush(Color.FromArgb(70, theme.ShadowColor)))
         {
-            graphics.FillPath(shadowBrush, shadow);
+            XamlDrawing.FillPath(graphics, Color.FromArgb(70, theme.ShadowColor), shadow.Path);
         }
 
-        using (var path = XamlDrawing.RoundedRectangle(bounds, 6f))
-        using (var fill = new SolidBrush(theme.Surface))
-        using (var stroke = new Pen(theme.Accent, 1.2f))
+        using (var path = XamlDrawing.RentRoundedRectangle(bounds, 6f))
         {
-            graphics.FillPath(fill, path);
-            graphics.DrawPath(stroke, path);
+            XamlDrawing.FillPath(graphics, theme.Surface, path.Path);
+            XamlDrawing.DrawPath(graphics, theme.Accent, 1.2f, path.Path);
         }
 
         VisualText.Draw(

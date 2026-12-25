@@ -226,6 +226,11 @@ public abstract class VirtualizingPanel : ItemsControl, IScrollInfo
     private readonly List<VisualElement> _pool = [];
     private readonly Dictionary<int, VisualElement> _realized = [];
     private readonly Dictionary<int, int> _orders = [];
+    private readonly HashSet<int> _wanted = [];
+    private readonly List<int> _removed = [];
+
+    // 具体布局每趟 Arrange 复用的记录表：VirtualizationLayoutContext 只在本次 Arrange 内被消费。
+    internal List<VirtualizationItemLayout> LayoutItems { get; } = [];
     private ScrollViewer? _scrollOwner;
     private Size _scrollExtent;
     private int _firstRealizedIndex = -1;
@@ -414,12 +419,20 @@ public abstract class VirtualizingPanel : ItemsControl, IScrollInfo
     {
         ClearRealizedRowsToPool();
 
-        foreach (var pair in _realized.ToArray())
+        _removed.Clear();
+        foreach (var pair in _realized)
         {
-            RecycleItem(pair.Key, pair.Value);
-            _pool.Add(pair.Value);
+            _removed.Add(pair.Key);
         }
 
+        foreach (var key in _removed)
+        {
+            var visual = _realized[key];
+            RecycleItem(key, visual);
+            _pool.Add(visual);
+        }
+
+        _removed.Clear();
         _realized.Clear();
         _orders.Clear();
         _firstRealizedIndex = -1;
@@ -607,35 +620,43 @@ public abstract class VirtualizingPanel : ItemsControl, IScrollInfo
         }
 
         _firstRealizedIndex = requested.Count > 0 ? first : 0;
-        var wanted = new HashSet<int>();
+        var wanted = _wanted;
+        wanted.Clear();
         foreach (var item in requested)
         {
             wanted.Add(item.Index);
         }
 
-        foreach (var pair in _realized.ToArray())
+        _removed.Clear();
+        foreach (var pair in _realized)
         {
-            if (wanted.Contains(pair.Key))
+            if (!wanted.Contains(pair.Key))
             {
-                continue;
+                _removed.Add(pair.Key);
             }
+        }
 
-            var position = IndexOfVisual(pair.Value);
+        foreach (var key in _removed)
+        {
+            var visual = _realized[key];
+            var position = IndexOfVisual(visual);
             if (position >= 0)
             {
                 RemoveRealizedItemAt(position);
             }
 
-            RecycleItem(pair.Key, pair.Value);
-            if (pair.Value.ParentElement is { } parent)
+            RecycleItem(key, visual);
+            if (visual.ParentElement is { } parent)
             {
-                parent.RemoveChild(pair.Value);
+                parent.RemoveChild(visual);
             }
 
-            _pool.Add(pair.Value);
-            _realized.Remove(pair.Key);
-            _orders.Remove(pair.Key);
+            _pool.Add(visual);
+            _realized.Remove(key);
+            _orders.Remove(key);
         }
+
+        _removed.Clear();
 
         for (var order = 0; order < requested.Count; order++)
         {

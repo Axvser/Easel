@@ -124,6 +124,9 @@ public class ScrollBar : VisualElement
     private System.Windows.Forms.Timer? _repeatTimer;
     private bool _repeatIncreases;
     private bool _repeatSmall;
+    private readonly GraphicsPath _arrowPath = new();
+    private readonly PointF[] _arrowPoints = new PointF[3];
+    private readonly GraphicsPath _thumbPath = new();
 
     /// <summary>Creates a focusable vertical bar.</summary>
     public ScrollBar()
@@ -609,6 +612,8 @@ public class ScrollBar : VisualElement
         {
             StopRepeat();
             RemoveTemplate();
+            _arrowPath.Dispose();
+            _thumbPath.Dispose();
         }
 
         base.Dispose(disposing);
@@ -622,13 +627,13 @@ public class ScrollBar : VisualElement
         }
 
         var theme = Theme.Current;
-        var brush = (_hover ? ThumbHoverBrush : ThumbBrush)
-            ?? new SolidColorBrush(ThumbColor(theme, _hover));
-        DrawArrow(graphics, GetArrowButtonRect(increase: false), increase: false, brush);
-        DrawArrow(graphics, GetArrowButtonRect(increase: true), increase: true, brush);
+        var brush = _hover ? ThumbHoverBrush : ThumbBrush;
+        var fallback = ThumbColor(theme, _hover);
+        DrawArrow(graphics, GetArrowButtonRect(increase: false), increase: false, brush, fallback);
+        DrawArrow(graphics, GetArrowButtonRect(increase: true), increase: true, brush, fallback);
     }
 
-    private void DrawArrow(Graphics graphics, RectangleF button, bool increase, XamlBrush brush)
+    private void DrawArrow(Graphics graphics, RectangleF button, bool increase, XamlBrush? brush, Color fallback)
     {
         if (button.Width < 4f || button.Height < 4f)
         {
@@ -640,26 +645,51 @@ public class ScrollBar : VisualElement
         var half = glyph / 2f;
         var cx = button.X + (button.Width / 2f);
         var cy = button.Y + (button.Height / 2f);
-        PointF[] points;
+        var points = _arrowPoints;
         if (Orientation == Orientation.Vertical)
         {
             var tall = glyph * 0.7f;
-            points = increase
-                ? new[] { new PointF(cx, cy + (tall / 2f)), new PointF(cx - half, cy - (tall / 2f)), new PointF(cx + half, cy - (tall / 2f)) }
-                : new[] { new PointF(cx, cy - (tall / 2f)), new PointF(cx - half, cy + (tall / 2f)), new PointF(cx + half, cy + (tall / 2f)) };
+            if (increase)
+            {
+                points[0] = new PointF(cx, cy + (tall / 2f));
+                points[1] = new PointF(cx - half, cy - (tall / 2f));
+                points[2] = new PointF(cx + half, cy - (tall / 2f));
+            }
+            else
+            {
+                points[0] = new PointF(cx, cy - (tall / 2f));
+                points[1] = new PointF(cx - half, cy + (tall / 2f));
+                points[2] = new PointF(cx + half, cy + (tall / 2f));
+            }
         }
         else
         {
             var wide = glyph * 0.7f;
-            points = increase
-                ? new[] { new PointF(cx + (wide / 2f), cy), new PointF(cx - (wide / 2f), cy - half), new PointF(cx - (wide / 2f), cy + half) }
-                : new[] { new PointF(cx - (wide / 2f), cy), new PointF(cx + (wide / 2f), cy - half), new PointF(cx + (wide / 2f), cy + half) };
+            if (increase)
+            {
+                points[0] = new PointF(cx + (wide / 2f), cy);
+                points[1] = new PointF(cx - (wide / 2f), cy - half);
+                points[2] = new PointF(cx - (wide / 2f), cy + half);
+            }
+            else
+            {
+                points[0] = new PointF(cx - (wide / 2f), cy);
+                points[1] = new PointF(cx + (wide / 2f), cy - half);
+                points[2] = new PointF(cx + (wide / 2f), cy + half);
+            }
         }
 
-        using var path = new GraphicsPath();
-        path.AddPolygon(points);
+        _arrowPath.Reset();
+        _arrowPath.AddPolygon(points);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        brush.FillPath(graphics, path);
+        if (brush is not null)
+        {
+            brush.FillPath(graphics, _arrowPath);
+        }
+        else
+        {
+            XamlDrawing.FillPath(graphics, fallback, _arrowPath);
+        }
     }
 
     // 默认拇指画在子项之上：模板只提供了轨道、没提供拇指时，回退的拇指不能被模板根盖住。
@@ -677,10 +707,17 @@ public class ScrollBar : VisualElement
         }
 
         var theme = Theme.Current;
-        var brush = (_dragging || _hover ? ThumbHoverBrush : ThumbBrush)
-            ?? new SolidColorBrush(ThumbColor(theme, _dragging || _hover));
-        using var path = XamlDrawing.RoundedRectangle(thumb, ThumbRadius);
-        brush.FillPath(graphics, path);
+        var brush = _dragging || _hover ? ThumbHoverBrush : ThumbBrush;
+        _thumbPath.Reset();
+        XamlDrawing.AppendRoundedRectangle(_thumbPath, thumb, ThumbRadius, ThumbRadius);
+        if (brush is not null)
+        {
+            brush.FillPath(graphics, _thumbPath);
+        }
+        else
+        {
+            XamlDrawing.FillPath(graphics, ThumbColor(theme, _dragging || _hover), _thumbPath);
+        }
     }
 
     private static Color ThumbColor(ThemePalette theme, bool highlighted)

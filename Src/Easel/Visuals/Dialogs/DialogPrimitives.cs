@@ -151,11 +151,10 @@ internal sealed class DialogButton : XamlButton
 
         if (IsFocusVisible)
         {
-            using var focusPath = XamlDrawing.RoundedRectangle(
+            using var focusPath = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(2f, 2f, Math.Max(0f, bounds.Width - 4f), Math.Max(0f, bounds.Height - 4f)),
                 Math.Max(0f, radius - 1f));
-            using var focusPen = new Pen(theme.FocusRing, theme.FocusThickness);
-            graphics.DrawPath(focusPen, focusPath);
+            XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, focusPath.Path);
         }
 
         if (string.IsNullOrEmpty(Text))
@@ -212,10 +211,9 @@ internal sealed class DialogIcon : VisualElement
             diameter,
             diameter);
         var tint = Theme.EffectiveMode == ThemeMode.HighContrast ? 90 : 40;
-        using (var path = XamlDrawing.RoundedRectangle(circle, diameter / 2f))
-        using (var fill = new SolidBrush(Color.FromArgb(tint, color.R, color.G, color.B)))
+        using (var path = XamlDrawing.RentRoundedRectangle(circle, diameter / 2f))
         {
-            graphics.FillPath(fill, path);
+            XamlDrawing.FillPath(graphics, Color.FromArgb(tint, color.R, color.G, color.B), path.Path);
         }
 
         var glyphColor = Theme.EffectiveMode == ThemeMode.HighContrast ? theme.Accent : color;

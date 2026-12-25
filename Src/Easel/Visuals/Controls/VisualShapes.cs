@@ -6,6 +6,11 @@ using XamlBrush = Easel.Brush;
 
 namespace Easel.Visuals.Controls.Shapes;
 
+internal interface IShapePathSource
+{
+    void BuildPath(GraphicsPath path, RectangleF bounds);
+}
+
 /// <summary>The base of vector elements drawn by the visual backend.</summary>
 /// <remarks>
 /// A shape paints inside its arranged rectangle and never creates a window. <see cref="Fill"/> and
@@ -55,6 +60,9 @@ public abstract class ShapeElement : VisualElement
         set => SetValue(StrokeThicknessProperty, value);
     }
 
+    [ThreadStatic] private static GraphicsPath? s_scratchPath;
+    [ThreadStatic] private static bool s_scratchPathBusy;
+
     /// <inheritdoc />
     protected override void OnRender(Graphics graphics)
     {
@@ -68,24 +76,69 @@ public abstract class ShapeElement : VisualElement
             return;
         }
 
-        using var path = CreatePath(bounds);
-        if (path.PointCount == 0)
+        GraphicsPath path;
+        GraphicsPath? ownedPath = null;
+        var useScratch = false;
+        if (this is IShapePathSource source)
         {
-            return;
-        }
-
-        if (Fill is { ApproximateColor.A: > 0 } fill)
-        {
-            fill.FillPath(graphics, path);
-        }
-
-        if (Stroke is { ApproximateColor.A: > 0 } stroke && StrokeThickness > 0f)
-        {
-            using var pen = new Pen(stroke.ApproximateColor, StrokeThickness)
+            if (!s_scratchPathBusy)
             {
-                LineJoin = LineJoin.Round,
-            };
-            graphics.DrawPath(pen, path);
+                path = s_scratchPath ??= new GraphicsPath();
+                path.Reset();
+                s_scratchPathBusy = true;
+                useScratch = true;
+            }
+            else
+            {
+                path = ownedPath = new GraphicsPath();
+            }
+
+            source.BuildPath(path, bounds);
+        }
+        else
+        {
+            path = ownedPath = CreatePath(bounds);
+        }
+
+        try
+        {
+            if (path.PointCount == 0)
+            {
+                return;
+            }
+
+            if (Fill is { ApproximateColor.A: > 0 } fill)
+            {
+                fill.FillPath(graphics, path);
+            }
+
+            if (Stroke is { ApproximateColor.A: > 0 } stroke && StrokeThickness > 0f)
+            {
+                var pen = NativePenPool.Get(stroke.ApproximateColor, StrokeThickness, LineJoin.Round, out var ownsPen);
+                try
+                {
+                    graphics.DrawPath(pen, path);
+                }
+                finally
+                {
+                    if (ownsPen)
+                    {
+                        pen.Dispose();
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (useScratch)
+            {
+                path.Reset();
+                s_scratchPathBusy = false;
+            }
+            else
+            {
+                ownedPath?.Dispose();
+            }
         }
     }
 
@@ -95,37 +148,48 @@ public abstract class ShapeElement : VisualElement
 }
 
 /// <summary>A rectangle, optionally with rounded corners.</summary>
-public class Rectangle : ShapeElement
+public class Rectangle : ShapeElement, IShapePathSource
 {
-    /// <inheritdoc />
-    protected override GraphicsPath CreatePath(RectangleF bounds)
+    void IShapePathSource.BuildPath(GraphicsPath path, RectangleF bounds)
     {
         if (CornerRadius > 0f)
         {
-            return Easel.Controls.XamlDrawing.RoundedRectangle(bounds, CornerRadius);
+            Easel.Controls.XamlDrawing.AppendRoundedRectangle(path, bounds, CornerRadius, CornerRadius);
         }
+        else
+        {
+            path.AddRectangle(bounds);
+        }
+    }
 
+    /// <inheritdoc />
+    protected override GraphicsPath CreatePath(RectangleF bounds)
+    {
         var path = new GraphicsPath();
-        path.AddRectangle(bounds);
+        ((IShapePathSource)this).BuildPath(path, bounds);
         return path;
     }
 }
 
 /// <summary>An ellipse that fills its arranged rectangle.</summary>
-public class Ellipse : ShapeElement
+public class Ellipse : ShapeElement, IShapePathSource
 {
+    void IShapePathSource.BuildPath(GraphicsPath path, RectangleF bounds) => path.AddEllipse(bounds);
+
     /// <inheritdoc />
     protected override GraphicsPath CreatePath(RectangleF bounds)
     {
         var path = new GraphicsPath();
-        path.AddEllipse(bounds);
+        ((IShapePathSource)this).BuildPath(path, bounds);
         return path;
     }
 }
 
 /// <summary>A straight line in local coordinates.</summary>
-public class Line : ShapeElement
+public class Line : ShapeElement, IShapePathSource
 {
+    void IShapePathSource.BuildPath(GraphicsPath path, RectangleF bounds) => path.AddLine(X1, Y1, X2, Y2);
+
     /// <summary>The start point.</summary>
     public static readonly DependencyProperty X1Property = DependencyProperty.Register(
         nameof(X1), typeof(float), typeof(Line),
@@ -178,7 +242,7 @@ public class Line : ShapeElement
     protected override GraphicsPath CreatePath(RectangleF bounds)
     {
         var path = new GraphicsPath();
-        path.AddLine(X1, Y1, X2, Y2);
+        ((IShapePathSource)this).BuildPath(path, bounds);
         return path;
     }
 
@@ -190,13 +254,23 @@ public class Line : ShapeElement
             return;
         }
 
-        using var pen = new Pen(stroke.ApproximateColor, StrokeThickness);
-        graphics.DrawLine(pen, X1, Y1, X2, Y2);
+        var pen = NativePenPool.Get(stroke.ApproximateColor, StrokeThickness, LineJoin.Miter, out var ownsPen);
+        try
+        {
+            graphics.DrawLine(pen, X1, Y1, X2, Y2);
+        }
+        finally
+        {
+            if (ownsPen)
+            {
+                pen.Dispose();
+            }
+        }
     }
 }
 
 /// <summary>A closed polygon through <see cref="Points"/>.</summary>
-public class Polygon : ShapeElement
+public class Polygon : ShapeElement, IShapePathSource
 {
     /// <summary>The vertices in local coordinates.</summary>
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(
@@ -223,38 +297,49 @@ public class Polygon : ShapeElement
         return new Size((int)Math.Ceiling(width), (int)Math.Ceiling(height));
     }
 
-    /// <inheritdoc />
-    protected override GraphicsPath CreatePath(RectangleF bounds)
+    void IShapePathSource.BuildPath(GraphicsPath path, RectangleF bounds)
     {
-        var path = new GraphicsPath();
         if (Points is { Length: > 0 } points)
         {
             path.AddPolygon(points);
         }
+    }
 
+    /// <inheritdoc />
+    protected override GraphicsPath CreatePath(RectangleF bounds)
+    {
+        var path = new GraphicsPath();
+        ((IShapePathSource)this).BuildPath(path, bounds);
         return path;
     }
 }
 
 /// <summary>An open polyline through <see cref="Points"/>.</summary>
-public class Polyline : Polygon
+public class Polyline : Polygon, IShapePathSource
 {
-    /// <inheritdoc />
-    protected override GraphicsPath CreatePath(RectangleF bounds)
+    void IShapePathSource.BuildPath(GraphicsPath path, RectangleF bounds)
     {
-        var path = new GraphicsPath();
         if (Points is { Length: > 0 } points)
         {
             path.AddLines(points);
         }
+    }
 
+    /// <inheritdoc />
+    protected override GraphicsPath CreatePath(RectangleF bounds)
+    {
+        var path = new GraphicsPath();
+        ((IShapePathSource)this).BuildPath(path, bounds);
         return path;
     }
 }
 
 /// <summary>A path parsed from an SVG mini-language string.</summary>
-public class Path : ShapeElement
+public class Path : ShapeElement, IShapePathSource
 {
+    private GraphicsPath? _cachedPath;
+    private string? _cachedData;
+
     /// <summary>The SVG path data.</summary>
     public static readonly DependencyProperty DataProperty = DependencyProperty.Register(
         nameof(Data), typeof(string), typeof(Path),
@@ -270,7 +355,7 @@ public class Path : ShapeElement
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
-        using var path = Easel.Controls.Shapes.SvgPathParser.Parse(Data);
+        var path = ParsedPath();
         return path.PointCount == 0
             ? Size.Empty
             : new Size(
@@ -278,7 +363,46 @@ public class Path : ShapeElement
                 (int)Math.Ceiling(path.GetBounds().Bottom));
     }
 
+    void IShapePathSource.BuildPath(GraphicsPath path, RectangleF bounds)
+    {
+        var parsed = ParsedPath();
+        if (parsed.PointCount > 0)
+        {
+            path.AddPath(parsed, connect: false);
+        }
+    }
+
     /// <inheritdoc />
     protected override GraphicsPath CreatePath(RectangleF bounds)
-        => Easel.Controls.Shapes.SvgPathParser.Parse(Data);
+    {
+        var path = new GraphicsPath();
+        ((IShapePathSource)this).BuildPath(path, bounds);
+        return path;
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _cachedPath?.Dispose();
+            _cachedPath = null;
+            _cachedData = null;
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private GraphicsPath ParsedPath()
+    {
+        var data = Data ?? string.Empty;
+        if (_cachedPath is null || !string.Equals(_cachedData, data, StringComparison.Ordinal))
+        {
+            _cachedPath?.Dispose();
+            _cachedPath = Easel.Controls.Shapes.SvgPathParser.Parse(data);
+            _cachedData = data;
+        }
+
+        return _cachedPath;
+    }
 }

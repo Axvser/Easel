@@ -145,6 +145,24 @@ public class RichTextBox : TemplatedControl
     private RichTextContentHost? _contentHost;
     private ScrollViewer? _scrollViewerPart;
     private string? _templateDiagnostic;
+    private Brush? _fallbackSelectionBrush;
+    private Color _fallbackSelectionColor;
+
+    private Brush SelectionBrushOrFallback(Color color)
+    {
+        if (SelectionBrush is { } brush)
+        {
+            return brush;
+        }
+
+        if (_fallbackSelectionBrush is null || _fallbackSelectionColor != color)
+        {
+            _fallbackSelectionBrush = new SolidColorBrush(color);
+            _fallbackSelectionColor = color;
+        }
+
+        return _fallbackSelectionBrush;
+    }
 
     /// <summary>Creates an empty, focusable editor.</summary>
     public RichTextBox()
@@ -386,11 +404,10 @@ public class RichTextBox : TemplatedControl
 
         if (IsFocusVisible)
         {
-            using var focusPath = XamlDrawing.RoundedRectangle(
+            using var focusPath = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(1.5f, 1.5f, Math.Max(0f, bounds.Width - 3f), Math.Max(0f, bounds.Height - 3f)),
                 Math.Max(0f, radius - 1f));
-            using var focusPen = new Pen(theme.FocusRing, theme.FocusThickness);
-            graphics.DrawPath(focusPen, focusPath);
+            XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, focusPath.Path);
         }
 
         RenderDocument(graphics, ContentRectangle());
@@ -408,7 +425,7 @@ public class RichTextBox : TemplatedControl
 
         var selectionStart = SelectionStart;
         var selectionEnd = selectionStart + SelectionLength;
-        var selectionBrush = SelectionBrush ?? new SolidColorBrush(theme.Selection);
+        var selectionBrush = SelectionBrushOrFallback(theme.Selection);
         foreach (var line in _lines)
         {
             foreach (var cell in line.Cells)
@@ -461,14 +478,13 @@ public class RichTextBox : TemplatedControl
 
         if (IsFocused && _caretVisible)
         {
-            var caretBrush = CaretBrush ?? new SolidColorBrush(theme.Caret);
-            var caretColor = caretBrush.ApproximateColor;
+            var caretColor = CaretBrush?.ApproximateColor ?? theme.Caret;
             if (caretColor.A > 0)
             {
                 var (caretX, caretY, caretHeight) = CaretPoint(content);
-                using var caret = new Pen(caretColor, (float)CaretThickness);
-                var x = caretX + ((float)CaretThickness / 2f);
-                graphics.DrawLine(caret, x, caretY, x, caretY + caretHeight);
+                var thickness = (float)CaretThickness;
+                var x = caretX + (thickness / 2f);
+                XamlDrawing.DrawLine(graphics, caretColor, thickness, x, caretY, x, caretY + caretHeight);
             }
         }
     }

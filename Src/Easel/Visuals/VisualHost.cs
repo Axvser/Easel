@@ -35,6 +35,8 @@ public class VisualHost : System.Windows.Forms.Control
     private VisualElement? _capture;
     private bool _focusVisible = true;
     private readonly List<VisualElement> _hoverChain = [];
+    private readonly List<VisualElement> _hoverScratch = [];
+    private readonly List<VisualElement> _pressChain = [];
     private readonly Dictionary<NativeElement, System.Windows.Forms.Control> _nativeChildren = [];
     private readonly Dictionary<NativeElement, int> _nativeTreeOrder = [];
     private readonly HashSet<NativeElement> _placedNative = [];
@@ -96,6 +98,7 @@ public class VisualHost : System.Windows.Forms.Control
     private int _framePanStamp;
     private readonly List<VisualElement> _frameMovedVisuals = [];
     private SolidBrush? _frameClearBrush;
+    private SolidBrush? _paintBackgroundBrush;
 
     /// <summary>Creates the surface with the double-buffered paint style it needs.</summary>
     public VisualHost()
@@ -139,6 +142,7 @@ public class VisualHost : System.Windows.Forms.Control
 
     /// <summary>Whether the last completed paint was requested by an animation tick rather than input.</summary>
     public bool LastPaintWasClockDriven { get; private set; }
+
 
     private bool nextPaintClockDriven;
 
@@ -377,6 +381,7 @@ public class VisualHost : System.Windows.Forms.Control
     {
         _layoutValid = false;
         _damageFull = true;
+        _damage = Rectangle.Empty;
         MarkFrameFull();
         Invalidate();
     }
@@ -391,6 +396,7 @@ public class VisualHost : System.Windows.Forms.Control
         }
 
         _damageFull = true;
+        _damage = Rectangle.Empty;
         MarkFrameFull();
         Invalidate();
     }
@@ -404,8 +410,18 @@ public class VisualHost : System.Windows.Forms.Control
             return;
         }
 
-        // 脏区以逻辑单位传入，Invalidate 却按物理客户区像素工作。
-        var rectangle = ToPhysical(Rectangle.Round(damage));
+        AddWindowDamage(damage);
+    }
+
+    // 脏区以逻辑单位传入，Invalidate 却按物理客户区像素工作；窗口缓冲绘制按更新区的包围矩形整块重画。
+    private void AddWindowDamage(RectangleF logicalDamage)
+    {
+        if (_damageFull || logicalDamage.Width <= 0f || logicalDamage.Height <= 0f)
+        {
+            return;
+        }
+
+        var rectangle = ToPhysical(Rectangle.Round(logicalDamage));
         if (rectangle.Width <= 0 || rectangle.Height <= 0)
         {
             return;
@@ -413,6 +429,18 @@ public class VisualHost : System.Windows.Forms.Control
 
         _damage = _damage.Width == 0 ? rectangle : Rectangle.Union(_damage, rectangle);
         Invalidate(rectangle);
+    }
+
+    private void MarkWindowFull()
+    {
+        if (_damageFull)
+        {
+            return;
+        }
+
+        _damageFull = true;
+        _damage = Rectangle.Empty;
+        Invalidate();
     }
 
     // 帧缓存脏区以逻辑单位累积；整帧失效后不再需要局部脏区。
@@ -513,6 +541,7 @@ public class VisualHost : System.Windows.Forms.Control
     {
         // 窗口路径没有帧缓存，照旧整面重画。
         _damageFull = true;
+        _damage = Rectangle.Empty;
         Invalidate();
 
         if (_frameDamageFull || _frameDamage.Width > 0f || _frameDamage.Height > 0f)
@@ -532,7 +561,7 @@ public class VisualHost : System.Windows.Forms.Control
 
     private readonly List<VisualElement> _dirtyLayoutBoundaries = [];
 
-    // 布局边界内部的失效只重排边界子树；父级槽位不变，整窗仍重画。
+    // 布局边界内部的失效只重排边界子树；父级槽位不变。局部移动的旧/新脏区已经记录，不升级整面重画。
     internal void NotifyBoundaryLayoutInvalidated(VisualElement boundary, bool frameFull)
     {
         if (boundary.Surface == this && !_dirtyLayoutBoundaries.Contains(boundary))
@@ -540,41 +569,85 @@ public class VisualHost : System.Windows.Forms.Control
             _dirtyLayoutBoundaries.Add(boundary);
         }
 
-        _damageFull = true;
-        if (frameFull)
-        {
-            MarkFrameFull();
-        }
-
-        Invalidate();
-    }
-
-    // 布局失效：窗口路径整面重画；frameFull 决定帧缓存是否也必须整帧重来。
-    internal void NotifyArrangeInvalidated(bool frameFull)
-    {
-        _layoutValid = false;
-        _damageFull = true;
-        if (frameFull)
-        {
-            MarkFrameFull();
-        }
-
-        Invalidate();
-    }
-
-    // 画布坐标变更只移动一项：先记旧位置，排版完成后由 FlushMovedVisuals 补记新位置。
-    internal void RecordLocalMove(VisualElement element, RectangleF oldDamage)
-    {
-        RecordFrameDamage(oldDamage);
-        if (_frameDamageFull)
+        if (!frameFull)
         {
             return;
         }
 
-        // 未调用 RenderTo 的宿主不会清空列表；超过上限直接退回整帧，避免列表无限增长。
-        if (_frameMovedVisuals.Count >= 64)
+        MarkFrameFull();
+        if (boundary is VisualElement element && !_damageFull)
+        {
+            // 画布边界内部改尺寸/排列时，只脏它的裁剪视口；滚动视口外的外壳不必跟着重画。
+            var client = LogicalClientSize;
+            if (client.Width > 0 && client.Height > 0)
+            {
+                var visible = element.ClipSurfaceBounds(new RectangleF(0f, 0f, client.Width, client.Height));
+                if (visible.Width > 0f && visible.Height > 0f)
+                {
+                    AddWindowDamage(visible);
+                    return;
+                }
+            }
+        }
+
+        _damageFull = true;
+        _damage = Rectangle.Empty;
+        Invalidate();
+    }
+
+    // 布局失效：整棵树要重排；窗口脏区优先按失效元素的裁剪视口缩小，兜底仍是整面。
+    internal void NotifyLayoutInvalidated(VisualElement source, bool frameFull)
+    {
+        _layoutValid = false;
+        if (frameFull)
         {
             MarkFrameFull();
+        }
+
+        if (!_damageFull && source is not null)
+        {
+            var client = LogicalClientSize;
+            if (client.Width > 0 && client.Height > 0)
+            {
+                var visible = source.ClipSurfaceBounds(new RectangleF(0f, 0f, client.Width, client.Height));
+                if (visible.Width > 0f && visible.Height > 0f)
+                {
+                    if (visible.Width >= client.Width && visible.Height >= client.Height
+                        && visible.X <= 0f && visible.Y <= 0f)
+                    {
+                        _damageFull = true;
+                        _damage = Rectangle.Empty;
+                    }
+                    else
+                    {
+                        AddWindowDamage(visible);
+                        return;
+                    }
+                }
+            }
+        }
+
+        _damageFull = true;
+        _damage = Rectangle.Empty;
+        Invalidate();
+    }
+
+    // 画布坐标变更只移动一项：先记旧位置，排版完成后由 FlushMovedVisuals 补记新位置。
+    internal void RecordLocalMove(VisualElement element, RectangleF oldDamage, RectangleF? predictedDamage = null)
+    {
+        RecordFrameDamage(oldDamage);
+        AddWindowDamage(oldDamage);
+        if (predictedDamage is { } predicted)
+        {
+            AddWindowDamage(predicted);
+        }
+
+        // 未调用 RenderTo 的宿主不会清空列表；超过上限直接退回整帧，避免列表无限增长。
+        if (_frameMovedVisuals.Count >= 512)
+        {
+            MarkFrameFull();
+            MarkWindowFull();
+            _frameMovedVisuals.Clear();
             return;
         }
 
@@ -583,15 +656,22 @@ public class VisualHost : System.Windows.Forms.Control
 
     private void FlushMovedVisuals()
     {
+        if (_frameMovedVisuals.Count == 0)
+        {
+            return;
+        }
+
         foreach (var element in _frameMovedVisuals)
         {
             if (element.Surface == this && element.TryCollectMovementDamage(out var damage))
             {
                 RecordFrameDamage(damage);
+                AddWindowDamage(damage);
             }
             else
             {
                 MarkFrameFull();
+                MarkWindowFull();
             }
         }
 
@@ -602,7 +682,10 @@ public class VisualHost : System.Windows.Forms.Control
     protected override void OnBackColorChanged(EventArgs e)
     {
         base.OnBackColorChanged(e);
+        _paintBackgroundBrush?.Dispose();
+        _paintBackgroundBrush = null;
         _damageFull = true;
+        _damage = Rectangle.Empty;
         Invalidate();
     }
 
@@ -1147,7 +1230,8 @@ public class VisualHost : System.Windows.Forms.Control
 
         if (inputTarget is not null)
         {
-            var chain = new List<VisualElement>();
+            var chain = _pressChain;
+            chain.Clear();
             for (var current = inputTarget; current is not null; current = current.ParentElement)
             {
                 chain.Add(current);
@@ -1159,9 +1243,12 @@ public class VisualHost : System.Windows.Forms.Control
                 chain[index].RaisePreviewPointerPressed(preview);
                 if (preview.Handled)
                 {
+                    chain.Clear();
                     return true;
                 }
             }
+
+            chain.Clear();
         }
 
         var args = new VisualPointerEventArgs(point, _buttons, button, clickCount, 0, ModifierKeys);
@@ -2111,26 +2198,28 @@ public class VisualHost : System.Windows.Forms.Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        // 这里追踪的脏区是物理像素；RenderPhysical 再把它换算成逻辑单位。
-        var damage = _damageFull
-            ? new Rectangle(0, 0, ClientSize.Width, ClientSize.Height)
-            : e.ClipRectangle.Width > 0 && e.ClipRectangle.Height > 0
-                ? e.ClipRectangle
-                : _damage;
-        if (damage.Width <= 0 || damage.Height <= 0)
-        {
-            return;
-        }
-
-        using (var background = new SolidBrush(BackColor))
-        {
-            e.Graphics.FillRectangle(background, damage);
-        }
-
         _rendering = true;
         _paintingFullDamage = _damageFull;
         try
         {
+            // 先收尾排版与局部移动的旧/新脏区，再决定这一帧的绘制范围。
+            EnsureLayout(LogicalClientSize);
+            FlushMovedVisuals();
+
+            // 这里追踪的脏区是物理像素；RenderPhysical 再把它换算成逻辑单位。
+            // 窗口缓冲绘制按更新区的包围矩形整块回贴，脏区矩形必须覆盖 e.ClipRectangle 整块，不能只画自己记的小块。
+            var damage = _damageFull
+                ? new Rectangle(0, 0, ClientSize.Width, ClientSize.Height)
+                : e.ClipRectangle.Width > 0 && e.ClipRectangle.Height > 0
+                    ? e.ClipRectangle
+                    : _damage;
+            if (damage.Width <= 0 || damage.Height <= 0)
+            {
+                ClearWindowDamage();
+                return;
+            }
+
+            e.Graphics.FillRectangle(_paintBackgroundBrush ??= new SolidBrush(BackColor), damage);
             RenderPhysical(e.Graphics, damage);
         }
         finally
@@ -2149,6 +2238,11 @@ public class VisualHost : System.Windows.Forms.Control
             _ = DwmFlush();
         }
 
+        ClearWindowDamage();
+    }
+
+    private void ClearWindowDamage()
+    {
         _damage = Rectangle.Empty;
         _damageFull = false;
     }
@@ -2417,6 +2511,8 @@ public class VisualHost : System.Windows.Forms.Control
             _frameScratch = null;
             _frameClearBrush?.Dispose();
             _frameClearBrush = null;
+            _paintBackgroundBrush?.Dispose();
+            _paintBackgroundBrush = null;
             _frameMovedVisuals.Clear();
             _rootElement?.Dispose();
             _rootElement = null;
@@ -2617,7 +2713,14 @@ public class VisualHost : System.Windows.Forms.Control
 
     private void UpdateHover(PointF? point, VisualElement? target)
     {
-        var next = new List<VisualElement>();
+        // 指针还落在同一条悬停链上：不建临时表、不发任何进出事件。
+        if (target is null ? _hoverChain.Count == 0 : _hoverChain.Count > 0 && ReferenceEquals(_hoverChain[0], target))
+        {
+            return;
+        }
+
+        var next = _hoverScratch;
+        next.Clear();
         for (var current = target; current is not null; current = current.ParentElement)
         {
             next.Add(current);
@@ -2644,6 +2747,7 @@ public class VisualHost : System.Windows.Forms.Control
 
         _hoverChain.Clear();
         _hoverChain.AddRange(next);
+        next.Clear();
     }
 
     private PointF ToLogical(PointF point)
@@ -2751,6 +2855,7 @@ public class VisualHost : System.Windows.Forms.Control
             }
 
             RefreshNativeRegions();
+            LayoutUpdated?.Invoke(this, EventArgs.Empty);
             return;
         }
 

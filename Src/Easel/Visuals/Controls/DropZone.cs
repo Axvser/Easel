@@ -427,12 +427,10 @@ internal sealed class DropZoneChrome : VisualElement
             : Color.FromArgb(hover ? 18 : 10, theme.Foreground.R, theme.Foreground.G, theme.Foreground.B);
         var border = hot ? accent : Color.FromArgb(120, theme.ControlBorder.R, theme.ControlBorder.G, theme.ControlBorder.B);
 
-        using (var path = XamlDrawing.RoundedRectangle(bounds, cornerRadius > 0f ? cornerRadius : theme.CornerRadius))
-        using (var fill = new SolidBrush(tint))
-        using (var pen = new System.Drawing.Pen(border, hot ? 1.8f : 1f) { DashStyle = DashStyle.Dash })
+        using (var path = XamlDrawing.RentRoundedRectangle(bounds, cornerRadius > 0f ? cornerRadius : theme.CornerRadius))
         {
-            graphics.FillPath(fill, path);
-            graphics.DrawPath(pen, path);
+            XamlDrawing.FillPath(graphics, tint, path.Path);
+            XamlDrawing.DrawPath(graphics, border, hot ? 1.8f : 1f, path.Path, dashStyle: DashStyle.Dash);
         }
 
         var iconCenter = new PointF(padding.Left + 18f, bounds.Height / 2f);
@@ -470,18 +468,22 @@ internal sealed class DropZoneChrome : VisualElement
     private static void DrawTrayIcon(Graphics graphics, Color accent, PointF center)
     {
         var tray = new RectangleF(center.X - 9f, center.Y - 1f, 18f, 9f);
-        using (var pen = new System.Drawing.Pen(accent, 1.4f))
+        using (var path = XamlDrawing.RentRoundedRectangle(tray, 3f))
         {
-            using var path = XamlDrawing.RoundedRectangle(tray, 3f);
-            graphics.DrawPath(pen, path);
-            graphics.DrawLine(pen, center.X, center.Y - 11f, center.X, center.Y - 3f);
-            graphics.DrawLines(pen, new[]
+            XamlDrawing.DrawPath(graphics, accent, 1.4f, path.Path);
+        }
+
+        XamlDrawing.DrawLine(graphics, accent, 1.4f, center.X, center.Y - 11f, center.X, center.Y - 3f);
+        XamlDrawing.DrawLines(
+            graphics,
+            accent,
+            1.4f,
+            new[]
             {
                 new PointF(center.X - 3.5f, center.Y - 6.5f),
                 new PointF(center.X, center.Y - 3f),
                 new PointF(center.X + 3.5f, center.Y - 6.5f),
             });
-        }
     }
 
     private Font GetTitleFont(Font baseFont)

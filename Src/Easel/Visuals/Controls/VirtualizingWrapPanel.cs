@@ -160,7 +160,8 @@ public class VirtualizingWrapPanel : VirtualizingPanel
 
         var startIndex = (long)firstRow * columns;
         var endIndex = Math.Min(count, (long)lastRowExclusive * columns);
-        var items = new List<VirtualizationItemLayout>(Math.Max(0, (int)(endIndex - startIndex)));
+        var items = LayoutItems;
+        items.Clear();
         for (var index = (int)startIndex; index < endIndex; index++)
         {
             var row = index / columns;

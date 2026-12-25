@@ -1545,11 +1545,11 @@ public class DataGrid : TemplatedControl
         }
 
         var previous = graphics.Save();
-        using (var clip = XamlDrawing.RoundedRectangle(
+        using (var clip = XamlDrawing.RentRoundedRectangle(
                    new RectangleF(inner.X - 0.5f, inner.Y - 0.5f, inner.Width, inner.Height),
                    Math.Max(0f, radius - 1f)))
         {
-            graphics.SetClip(clip, CombineMode.Intersect);
+            graphics.SetClip(clip.Path, CombineMode.Intersect);
         }
 
         DrawHeader(graphics, headerFont, theme, foreground);
@@ -1571,11 +1571,10 @@ public class DataGrid : TemplatedControl
 
         if (IsFocusVisible)
         {
-            using var focusPath = XamlDrawing.RoundedRectangle(
+            using var focusPath = XamlDrawing.RentRoundedRectangle(
                 new RectangleF(1.5f, 1.5f, Math.Max(0f, bounds.Width - 3f), Math.Max(0f, bounds.Height - 3f)),
                 Math.Max(0f, radius - 1f));
-            using var focusPen = new System.Drawing.Pen(theme.FocusRing, theme.FocusThickness);
-            graphics.DrawPath(focusPen, focusPath);
+            XamlDrawing.DrawPath(graphics, theme.FocusRing, theme.FocusThickness, focusPath.Path);
         }
     }
 
@@ -2251,10 +2250,7 @@ public class DataGrid : TemplatedControl
         var headerForeground = ResolveColor(ColumnHeaderForeground, foreground);
         var padding = (float)Math.Max(0d, HeaderPadding);
 
-        using (var fill = new SolidBrush(headerBackground))
-        {
-            graphics.FillRectangle(fill, header);
-        }
+        XamlDrawing.FillRectangle(graphics, headerBackground, header);
 
         var gutter = ShowRowNumbers ? (float)Math.Max(0d, RowNumberWidth) : 0f;
         var columnLeft = _bodyLeft + gutter;
@@ -2289,8 +2285,10 @@ public class DataGrid : TemplatedControl
                     x += _widths[index];
                 }
 
-                using var hover = new SolidBrush(ResolveColor(ColumnHeaderHoverBackground, WithAlpha(foreground, 16)));
-                graphics.FillRectangle(hover, new RectangleF(x, header.Y, _widths[_hoverHeader], header.Height));
+                XamlDrawing.FillRectangle(
+                    graphics,
+                    ResolveColor(ColumnHeaderHoverBackground, WithAlpha(foreground, 16)),
+                    new RectangleF(x, header.Y, _widths[_hoverHeader], header.Height));
             }
 
             xPos = columnLeft - _horizontalOffset;
@@ -2333,8 +2331,14 @@ public class DataGrid : TemplatedControl
             graphics.Restore(columns);
         }
 
-        using var line = new System.Drawing.Pen(ResolveColor(ColumnHeaderBorderBrush, theme.ControlBorder), 1f);
-        graphics.DrawLine(line, header.X, header.Bottom - 0.5f, header.Right, header.Bottom - 0.5f);
+        XamlDrawing.DrawLine(
+            graphics,
+            ResolveColor(ColumnHeaderBorderBrush, theme.ControlBorder),
+            1f,
+            header.X,
+            header.Bottom - 0.5f,
+            header.Right,
+            header.Bottom - 0.5f);
     }
 
     private void DrawRows(Graphics graphics, Font font, ThemePalette theme, Color foreground)
@@ -2368,32 +2372,28 @@ public class DataGrid : TemplatedControl
             var baseRow = ResolveColor(RowBackground, Color.Transparent);
             if (baseRow.A > 0)
             {
-                using var fill = new SolidBrush(baseRow);
-                graphics.FillRectangle(fill, row);
+                XamlDrawing.FillRectangle(graphics, baseRow, row);
             }
 
             if (selected)
             {
-                using var fill = new SolidBrush(ResolveColor(SelectedRowBackground, theme.Selection));
-                graphics.FillRectangle(fill, row);
+                XamlDrawing.FillRectangle(graphics, ResolveColor(SelectedRowBackground, theme.Selection), row);
             }
             else if (hovered)
             {
-                using var fill = new SolidBrush(ResolveColor(HoveredRowBackground, WithAlpha(foreground, 18)));
-                graphics.FillRectangle(fill, row);
+                XamlDrawing.FillRectangle(graphics, ResolveColor(HoveredRowBackground, WithAlpha(foreground, 18)), row);
             }
             else if (AlternateRows && (index % 2) == 1)
             {
-                using var fill = new SolidBrush(ResolveColor(AlternateRowBackground, WithAlpha(foreground, 7)));
-                graphics.FillRectangle(fill, row);
+                XamlDrawing.FillRectangle(graphics, ResolveColor(AlternateRowBackground, WithAlpha(foreground, 7)), row);
             }
 
             if (ShowRowNumbers && gutter > 0f)
             {
-                using (var gutterFill = new SolidBrush(ResolveColor(RowNumberBackground, WithAlpha(foreground, 10))))
-                {
-                    graphics.FillRectangle(gutterFill, new RectangleF(row.X, row.Y, gutter, row.Height));
-                }
+                XamlDrawing.FillRectangle(
+                    graphics,
+                    ResolveColor(RowNumberBackground, WithAlpha(foreground, 10)),
+                    new RectangleF(row.X, row.Y, gutter, row.Height));
 
                 VisualText.Draw(
                     this,
@@ -2409,8 +2409,10 @@ public class DataGrid : TemplatedControl
 
             if (selected)
             {
-                using var accent = new SolidBrush(ResolveColor(SelectedRowAccent, theme.Accent));
-                graphics.FillRectangle(accent, new RectangleF(row.X, row.Y, 2f, row.Height));
+                XamlDrawing.FillRectangle(
+                    graphics,
+                    ResolveColor(SelectedRowAccent, theme.Accent),
+                    new RectangleF(row.X, row.Y, 2f, row.Height));
             }
 
             var cellPadding = (float)Math.Max(0d, CellPadding);
@@ -2451,14 +2453,20 @@ public class DataGrid : TemplatedControl
 
             if (ShowGridLines)
             {
-                using var line = new System.Drawing.Pen(ResolveColor(GridLineBrush, WithAlpha(foreground, 20)), 1f);
-                graphics.DrawLine(line, row.X, row.Bottom - 0.5f, row.Right, row.Bottom - 0.5f);
+                XamlDrawing.DrawLine(
+                    graphics,
+                    ResolveColor(GridLineBrush, WithAlpha(foreground, 20)),
+                    1f,
+                    row.X,
+                    row.Bottom - 0.5f,
+                    row.Right,
+                    row.Bottom - 0.5f);
             }
         }
 
         if (ShowGridLines)
         {
-            using var line = new System.Drawing.Pen(ResolveColor(GridLineBrush, WithAlpha(foreground, 18)), 1f);
+            var gridLineColor = ResolveColor(GridLineBrush, WithAlpha(foreground, 18));
             var columnLeft = _bodyLeft + gutter;
             var columnRight = _bodyLeft + _contentWidth;
             var x = columnLeft - _horizontalOffset;
@@ -2467,7 +2475,7 @@ public class DataGrid : TemplatedControl
                 x += _widths[index];
                 if (x >= columnLeft - 0.5f && x < columnRight - 1f)
                 {
-                    graphics.DrawLine(line, x - 0.5f, _bodyTop, x - 0.5f, _bodyTop + _viewportHeight);
+                    XamlDrawing.DrawLine(graphics, gridLineColor, 1f, x - 0.5f, _bodyTop, x - 0.5f, _bodyTop + _viewportHeight);
                 }
             }
         }
@@ -2507,7 +2515,6 @@ public class DataGrid : TemplatedControl
 
     private void DrawSortChevron(Graphics graphics, Color color, float x, float y, ListSortDirection direction)
     {
-        using var brush = new SolidBrush(color);
         var points = direction == ListSortDirection.Ascending
             ? new[]
             {
@@ -2521,7 +2528,7 @@ public class DataGrid : TemplatedControl
                 new PointF(x + 4f, y - 2f),
                 new PointF(x, y + 3f),
             };
-        graphics.FillPolygon(brush, points);
+        XamlDrawing.FillPolygon(graphics, color, points);
     }
 
     private void DrawEmptyState(Graphics graphics, ThemePalette theme, Font font, Color foreground)
@@ -2533,10 +2540,14 @@ public class DataGrid : TemplatedControl
         }
 
         var emptyForeground = ResolveColor(EmptyStateForeground, theme.MutedForeground);
-        using (var path = XamlDrawing.RoundedRectangle(area, 8f))
-        using (var pen = new System.Drawing.Pen(ResolveColor(EmptyStateBorderBrush, WithAlpha(foreground, 60)), 1f) { DashStyle = DashStyle.Dash })
+        using (var path = XamlDrawing.RentRoundedRectangle(area, 8f))
         {
-            graphics.DrawPath(pen, path);
+            XamlDrawing.DrawPath(
+                graphics,
+                ResolveColor(EmptyStateBorderBrush, WithAlpha(foreground, 60)),
+                1f,
+                path.Path,
+                dashStyle: DashStyle.Dash);
         }
 
         var center = area.Y + (area.Height / 2f) - 10f;
@@ -2576,10 +2587,8 @@ public class DataGrid : TemplatedControl
         var rowHeight = (float)Math.Max(1d, RowHeight);
         var y = _bodyTop + (_dropIndex * rowHeight) - _verticalOffset;
         y = XamlMath.Clamp(y, _bodyTop, _bodyTop + _viewportHeight);
-        using var pen = new System.Drawing.Pen(theme.Accent, 2f);
-        graphics.DrawLine(pen, _bodyLeft, y, _bodyLeft + _contentWidth, y);
-        using var head = new SolidBrush(theme.Accent);
-        graphics.FillEllipse(head, _bodyLeft - 1f, y - 3f, 7f, 7f);
+        XamlDrawing.DrawLine(graphics, theme.Accent, 2f, _bodyLeft, y, _bodyLeft + _contentWidth, y);
+        XamlDrawing.FillEllipse(graphics, theme.Accent, _bodyLeft - 1f, y - 3f, 7f, 7f);
     }
 
     private void BeginRowDrag()
@@ -3091,9 +3100,8 @@ public sealed class DataGridBadgeCell : DataGridCell
             _ => cell.X,
         };
         var y = cell.Y + ((cell.Height - height) / 2f);
-        using var path = XamlDrawing.RoundedRectangle(new RectangleF(x, y, width, height), corner);
-        using var fill = new SolidBrush(color);
-        graphics.FillPath(fill, path);
+        using var path = XamlDrawing.RentRoundedRectangle(new RectangleF(x, y, width, height), corner);
+        XamlDrawing.FillPath(graphics, color, path.Path);
         VisualText.Draw(
             owner,
             graphics,
@@ -3150,32 +3158,31 @@ public sealed class DataGridCheckCell : DataGridCell
             cell.Y + ((cell.Height - size) / 2f),
             size,
             size);
-        using var path = XamlDrawing.RoundedRectangle(rect, (float)Math.Max(0d, owner.CheckCornerRadius));
+        using var path = XamlDrawing.RentRoundedRectangle(rect, (float)Math.Max(0d, owner.CheckCornerRadius));
         if (isChecked)
         {
-            using var fill = new SolidBrush(DataGrid.ResolveColor(owner.CheckFill, theme.Accent));
-            graphics.FillPath(fill, path);
-            using var check = new System.Drawing.Pen(
-                DataGrid.ResolveColor(owner.CheckMarkBrush, theme.AccentForeground),
-                1.8f)
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-            };
+            XamlDrawing.FillPath(graphics, DataGrid.ResolveColor(owner.CheckFill, theme.Accent), path.Path);
             var scale = size / 16f;
-            graphics.DrawLines(check, new[]
-            {
-                new PointF(rect.X + (4f * scale), rect.Y + (8f * scale)),
-                new PointF(rect.X + (7f * scale), rect.Y + (11f * scale)),
-                new PointF(rect.X + (12f * scale), rect.Y + (5f * scale)),
-            });
+            XamlDrawing.DrawLines(
+                graphics,
+                DataGrid.ResolveColor(owner.CheckMarkBrush, theme.AccentForeground),
+                1.8f,
+                new[]
+                {
+                    new PointF(rect.X + (4f * scale), rect.Y + (8f * scale)),
+                    new PointF(rect.X + (7f * scale), rect.Y + (11f * scale)),
+                    new PointF(rect.X + (12f * scale), rect.Y + (5f * scale)),
+                },
+                startCap: LineCap.Round,
+                endCap: LineCap.Round);
         }
         else
         {
-            using var stroke = new System.Drawing.Pen(
+            XamlDrawing.DrawPath(
+                graphics,
                 DataGrid.ResolveColor(owner.CheckBorderBrush, theme.ControlBorder),
-                1.2f);
-            graphics.DrawPath(stroke, path);
+                1.2f,
+                path.Path);
         }
     }
 }
@@ -3210,18 +3217,19 @@ public sealed class DataGridProgressCell : DataGridCell
             trackHeight);
         if (track.Width > 0f)
         {
-            using (var path = XamlDrawing.RoundedRectangle(track, corner))
-            using (var fill = new SolidBrush(DataGrid.ResolveColor(owner.ProgressTrackBrush, DataGrid.WithAlpha(foreground, 30))))
+            using (var path = XamlDrawing.RentRoundedRectangle(track, corner))
             {
-                graphics.FillPath(fill, path);
+                XamlDrawing.FillPath(
+                    graphics,
+                    DataGrid.ResolveColor(owner.ProgressTrackBrush, DataGrid.WithAlpha(foreground, 30)),
+                    path.Path);
             }
 
             var fillWidth = Math.Max(0f, track.Width * (float)(value / 100d));
             if (fillWidth >= 2f)
             {
-                using var path = XamlDrawing.RoundedRectangle(new RectangleF(track.X, track.Y, fillWidth, track.Height), corner);
-                using var fill = new SolidBrush(color);
-                graphics.FillPath(fill, path);
+                using var path = XamlDrawing.RentRoundedRectangle(new RectangleF(track.X, track.Y, fillWidth, track.Height), corner);
+                XamlDrawing.FillPath(graphics, color, path.Path);
             }
         }
 

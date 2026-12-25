@@ -430,14 +430,24 @@ public class LinearGradientBrush : Brush
             return;
         }
 
-        using var brush = new SolidBrush(color);
-        if (path is null)
+        var brush = NativeBrushPool.Get(color, out var owns);
+        try
         {
-            graphics.FillRectangle(brush, bounds);
+            if (path is null)
+            {
+                graphics.FillRectangle(brush, bounds);
+            }
+            else
+            {
+                graphics.FillPath(brush, path);
+            }
         }
-        else
+        finally
         {
-            graphics.FillPath(brush, path);
+            if (owns)
+            {
+                brush.Dispose();
+            }
         }
     }
 }
@@ -583,14 +593,24 @@ public class RadialGradientBrush : Brush
             return;
         }
 
-        using var brush = new SolidBrush(color);
-        if (path is null)
+        var brush = NativeBrushPool.Get(color, out var owns);
+        try
         {
-            graphics.FillRectangle(brush, bounds);
+            if (path is null)
+            {
+                graphics.FillRectangle(brush, bounds);
+            }
+            else
+            {
+                graphics.FillPath(brush, path);
+            }
         }
-        else
+        finally
         {
-            graphics.FillPath(brush, path);
+            if (owns)
+            {
+                brush.Dispose();
+            }
         }
     }
 }

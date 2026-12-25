@@ -23,7 +23,9 @@ public class ShapeVisual : Visual
             return;
         }
 
-        using var path = Geometry.ToPath(new RectangleF(0f, 0f, Bounds.Width, Bounds.Height));
+        using var lease = Easel.Controls.XamlDrawing.RentPath();
+        var path = lease.Path;
+        Geometry.AppendPath(path, new RectangleF(0f, 0f, Bounds.Width, Bounds.Height));
         if (path.PointCount == 0)
         {
             return;
@@ -48,7 +50,9 @@ public class ShapeVisual : Visual
             return false;
         }
 
-        using var path = Geometry.ToPath(new RectangleF(0f, 0f, Bounds.Width, Bounds.Height));
+        using var lease = Easel.Controls.XamlDrawing.RentPath();
+        var path = lease.Path;
+        Geometry.AppendPath(path, new RectangleF(0f, 0f, Bounds.Width, Bounds.Height));
         return path.PointCount > 0 && path.IsVisible(point);
     }
 }
@@ -197,7 +201,8 @@ public class CurveBatchVisual : Visual
             return;
         }
 
-        using var path = new GraphicsPath();
+        using var lease = Easel.Controls.XamlDrawing.RentPath();
+        var path = lease.Path;
         foreach (var curve in Curves)
         {
             path.AddBezier(curve.Start, curve.Control1, curve.Control2, curve.End);

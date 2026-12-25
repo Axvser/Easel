@@ -115,7 +115,8 @@ public class VirtualizingStackPanel : VirtualizingPanel
             last = XamlMath.Clamp(last, first, count);
         }
 
-        var items = new List<VirtualizationItemLayout>(Math.Max(0, last - first));
+        var items = LayoutItems;
+        items.Clear();
         var itemSize = (float)Math.Max(1d, ItemExtent);
         for (var index = first; index < last; index++)
         {
