@@ -88,3 +88,22 @@
 - 捕获被夺走（Alt+Tab、别的窗口取走 capture）时元素收不到 Released：`VisualHost.OnMouseCaptureChanged` 清 `_capture` 与 `_buttons`；`MediaSeekBar` 在“无左键按下”的移动里结束拖动并发一次 `SeekCompleted`。缺任一处，之后单纯悬停就会改值（进度条会直接跳播）。
 - 播放器默认样式用 `VideoScrim`/`VideoTrack`；新增主题（含 Gallery Midnight）要同时提供这两个 brush；缺少时面板/轨道为空。
 - 音频填充只搬 `_audioBlockAlign` 的整帧；跨 `waveOut` 缓冲的余量要 `AppendPending` 到下一块，切断 PCM 帧会形成周期性爆音。`SeekAudio` 清空余量并做 5ms 淡入。
+
+## 动画与拆解
+
+- **拆解元素会触发隐式过渡，必须抑制并最后停动画**：`VisualElement.Dispose` 开头置 `_transitionHold = true`，等样式卸载、资源与子元素释放完再 `VisualTransition.Stop(this)`。顺序反了（先 Stop 再摘样式）时，摘样式把属性写回默认值会按 `Transitions` 新起一趟过渡，计时器回调通过模板部件的 `TemplatedParent` 把已释放的控件整棵树钉到动画结束；`Easel.GcAnalysis` 的 `template-lifecycle` 每轮报 36 个存活（ComboBox 模板环形过渡），修正后泄漏为 0。回归：`AnimationSchedulingTests.DisposedControlTree_StopsTemplateTransitionsAndIsCollectible`、`DisposedElement_ReleasesItsRunningTransitionWithoutWaitingForDuration`。
+- **取消的动画等待不能留续体**：`AnimationTimerWait.CancelPending` / `Dispose` 先摘堆条目再 `Interlocked.Exchange` 清 `_continuation`，调度线程排队的工作项只持有等待对象；残留续体会让已停止的动画继续钉住目标。回归：`AnimationSchedulingTests.AnimationTimerWait_CancelDropsTheContinuation`。
+
+
+## 布局与脏区
+
+- **画布局部移动的 `frameFull:false` 不能升级成 `_damageFull`**：`NotifyBoundaryLayoutInvalidated(false)` 只登记脏边界；旧/新脏区由 `RecordLocalMove`（预测新位置）和 `FlushMovedVisuals`（排版后校验）记入。`OnPaint` 必须先 `EnsureLayout`+`FlushMovedVisuals` 再取脏区，漏掉这一步时新位置落在 WinForms 失效区域外。回归：`PartialDamageLayoutTests`、`MovingANode_KeepsPaintDamageLocalInsteadOfRepaintingTheCanvas`。
+- **布局边界标脏按祖先裁剪视口，不按边界自身 Bounds**：`ClipSurfaceBounds` 从客户区起逐层交祖先 `Clip`/`ClipToBounds`；未裁剪内容可能越界，按边界 Bounds 会漏画，无裁剪/空结果必须回退整面。回归：`ResizingInsideANestedCanvas_DamagesOnlyTheCanvasArea`、`ClipViewportElementLayoutChange_DamagesOnlyItsVisibleClip`。
+- **显式 `GetInvalidationBounds` 是剔除契约**：无界命中控件（如连线视图）靠它在局部帧被剔除，返回值必须覆盖全部实际绘制（含 glow/外扩）；漏画时局部帧缺该范围。未覆写的无界控件仍保守整棵必画。回归：`UnboundedVisualWithExplicitDamageBounds_IsCulledOutsideThem`。
+
+
+- **窗口双缓冲的脏区矩形必须覆盖整块 `e.ClipRectangle`**：`ControlStyles.OptimizedDoubleBuffer` 会把更新区的包围矩形从后缓冲整块贴回；只按多块精确脏区裁剪并铺底会留下未绘制的黑块/旧帧残影，缩放或窗口重排时最明显。改回单块 `e.ClipRectangle` 全铺底 + `RenderPhysical`，局部优化只靠裁剪视口缩小 `e.ClipRectangle`。
+
+- **预先最大化的 Window 仍要把 XAML DIP 写入还原尺寸**：`Window.SetBoundsCore` 记录句柄创建前显式 `Width`/`Height` 写入（`WindowState` 切换不算），`OnHandleCreated` 只跳过 code-behind 显式尺寸；`ApplyDipsSize` 在非 Normal 状态先切回 Normal 写 `Size` 再恢复状态。用 `Width == _widthBeforeDips` 判断会在预先最大化时误判，还原尺寸落到默认 300×300。回归：`XamlWindowTests.MaximizedWindow_KeepsTheDipsSizeAsItsRestoreSize`。
+- **源属性通知按路径过滤，重建行先释放**：`VisualBindingExpression`/`TemplateBindingExpression` 只在 `PropertyChanged.PropertyName` 命中路径段（空名或含索引器的路径全量监听）时重算目标；无关属性通知会让每次返回新集合/数组的属性重设目标并触发 `ItemsSource` 重建。`ItemsControl.ClearRealizedItems` 释放旧行视觉；重建动态面板时必须先 Dispose 再 Clear，行内主题指标与资源订阅仍持有旧子树。回归：`Binding_IgnoresUnrelatedSourcePropertyChanges`、`ItemsControl_DisposesOldItemVisualsWhenItemsSourceChanges`。
+- **每帧绘制不新建 GDI+ 资源**：`NativePenPool` 按颜色/线宽/连接/端帽/虚线样式缓存描边笔（调用方不得修改返回的 Pen），`NativeBrushPool` 按颜色缓存纯色画刷；内置自绘控件通过 `XamlDrawing.RentRoundedRectangle` 复用线程内两条圆角路径（超过两条才新建），并统一用 `XamlDrawing` 的 Fill/Draw 辅助走池。`ShapeElement`、`Path`、`ScrollBar`、`Viewbox` 同样复用路径或双 `Matrix`；`ShapeVisual`/`CurveBatchVisual`/`GeometryDrawing` 经 `XamlDrawing.RentPath` 与 `Geometry.AppendPath` 写入租借路径；`Brush` 的纯色退化分支也走池。demo 的 `GridDecorator`、`FullSlotView`、`NodeSelectionOverlay` 缓存各自画笔/画刷，避免持续重绘造成原生内存锯齿。回归：`ShapeRendering_ReusesScratchPathsAndPensAcrossFrames`、`GeometryVisuals_ReuseScratchPathsAcrossFrames`、`ScrollBarDefaultChrome_ReusesArrowAndThumbPaths`、`Viewbox_ReusesTransformMatricesAcrossArranges`、`BuiltInControls_ReuseNativeDrawingWrappersAcrossFrames`。
